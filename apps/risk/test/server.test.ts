@@ -175,6 +175,18 @@ describe('real path: Binance spot testnet fallback (BINANCE_MARKET=spot) and Hyp
     expect(actions[0]!.result).toMatch(/^filled 0.25000 BTC at .*; stop 57000 set again on 0.25000$/)
   })
 
+  it('no answer from Binance and no way to look the order up: 504, and the card never says "Not placed"', async () => {
+    const lost = () => {
+      throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+    }
+    const s = await setup({ env, routes: { 'POST testnet.binance.vision/api/v3/order': lost, 'GET testnet.binance.vision/api/v3/order': lost } as unknown as Record<string, never> })
+    const plan = await s.post<Interpretation>('/api/me/plan', { positionId: 'binance:ETHUSDT', intent: { kind: 'close', fraction: 0.5 } })
+    if (plan.kind !== 'plan') throw new Error(plan.kind)
+    const res = await s.send('/api/me/orders', { planId: plan.plan.id })
+    expect(res.status).toBe(504)
+    expect(await res.json()).toEqual({ ok: false, error: 'No answer from Binance testnet: the sale may have gone through. Check before you try again.' })
+  })
+
   it("voice: silence is Didn't catch that, with no model call and no plan", async () => {
     const fetcher = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Close all.' } }] }) }))
     const s = await setup({ env, ai: createOpenRouter('test-key', fetcher) })

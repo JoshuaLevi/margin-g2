@@ -35,11 +35,20 @@ export function signQuery(query: string, secret: string): string {
 }
 
 export class BinanceError extends Error {
-  constructor(message: string, readonly status: number, readonly code: number | null) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: number | null,
+    /** No answer came back: the request may or may not have reached Binance. */
+    readonly noAnswer = false,
+  ) {
     super(message)
     this.name = 'BinanceError'
   }
 }
+
+/** Binance: "Order does not exist." An order looked up by its client id was never placed. */
+export const UNKNOWN_ORDER = -2013
 
 /** Codes that mean the key, the secret or its permissions are wrong. */
 const KEY_CODES = new Set([-2008, -2014, -2015, -1022])
@@ -91,7 +100,7 @@ export function createBinanceClient(options: BinanceClientOptions): BinanceClien
       response = await http(url, { method, headers, signal: controller.signal })
     } catch (error: unknown) {
       const aborted = (error as { name?: string })?.name === 'AbortError'
-      throw new BinanceError(aborted ? 'Binance testnet did not answer' : 'Binance testnet could not be reached', 0, null)
+      throw new BinanceError(aborted ? 'Binance testnet did not answer' : 'Binance testnet could not be reached', 0, null, true)
     } finally {
       clearTimeout(timer)
     }

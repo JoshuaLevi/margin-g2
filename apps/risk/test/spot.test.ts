@@ -15,7 +15,7 @@ function venue(overrides: Record<string, Route> = {}) {
   return { venue: createSpotVenue({ client, symbols: ['BTCUSDT', 'ETHUSDT'], now: () => NOW }), http }
 }
 
-const action = (over: Partial<PlanAction>): PlanAction => ({ kind: 'market', pair: 'BTCUSDT', symbol: 'BTC', quote: 'USDT', side: 'SELL', quantity: '0.25000', stopPrice: null, cancel: [], restore: [], positionSide: null, reduceOnly: true, ...over })
+const action = (over: Partial<PlanAction>): PlanAction => ({ kind: 'market', pair: 'BTCUSDT', symbol: 'BTC', quote: 'USDT', side: 'SELL', quantity: '0.25000', stopPrice: null, cancel: [], restore: [], positionSide: null, reduceOnly: true, clientOrderId: 'margin-p1', ...over })
 
 describe('exchange rules and rounding', () => {
   it('reads LOT_SIZE, PRICE_FILTER and NOTIONAL', () => {
@@ -86,7 +86,7 @@ describe('spot venue orders', () => {
     const [cancel, order] = http.calls.filter((c) => c.method !== 'GET')
     expect(cancel!.method).toBe('DELETE')
     expect(cancel!.url.searchParams.get('orderId')).toBe('4242')
-    expect(Object.fromEntries([...order!.url.searchParams].filter(([k]) => !['timestamp', 'signature', 'recvWindow'].includes(k)))).toEqual({ symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', quantity: '0.25000', newOrderRespType: 'FULL' })
+    expect(Object.fromEntries([...order!.url.searchParams].filter(([k]) => !['timestamp', 'signature', 'recvWindow'].includes(k)))).toEqual({ symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', quantity: '0.25000', newClientOrderId: 'margin-p1', newOrderRespType: 'FULL' })
     expect(result).toMatchObject({ kind: 'filled', side: 'SELL', quantity: '0.25000', symbol: 'BTC' })
     if (result.kind === 'filled') expect(result.avgPrice).toBeCloseTo(59_999.5)
   })
@@ -156,6 +156,38 @@ describe('spot close half keeps the rest protected', () => {
     const { venue: v, http } = venue({ 'POST testnet.binance.vision/api/v3/order': (c) => (c.url.searchParams.get('type') === 'STOP_LOSS' ? { status: 400, body: { code: -2010, msg: 'Stop price would trigger immediately.' } } : { orderId: 9101, status: 'NEW' }) })
     await expect(v.execute!(action({ kind: 'stop', quantity: '0.50000', stopPrice: '61000.00', cancel: [{ orderId: 77, kind: 'takeProfit', stopPrice: '64000.00', quantity: '0.50000' }] }))).rejects.toThrow(/Your take profit at 64,000 is back/)
     expect(writes(http.calls)).toEqual(['DELETE 77', 'POST STOP_LOSS 0.50000', 'POST TAKE_PROFIT 0.50000'])
+  })
+})
+
+describe('a lost answer is looked up, not guessed', () => {
+  const lifted = { orderId: 4242, kind: 'stop' as const, stopPrice: '57000.00', quantity: '0.50000' }
+  const restore = [{ kind: 'stop' as const, stopPrice: '57000.00', quantity: '0.25000' }]
+  const lostSale = (lookup: Route) => ({
+    'POST testnet.binance.vision/api/v3/order': ((c) => {
+      if (c.url.searchParams.get('type') === 'MARKET') throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+      return { orderId: 9200, status: 'NEW' }
+    }) as Route,
+    'GET testnet.binance.vision/api/v3/order': lookup,
+  })
+
+  it('finds a sale by its client order id when the answer was lost, and still sets the stop on the rest', async () => {
+    const { venue: v, http } = venue(lostSale((c) => ({ symbol: 'BTCUSDT', orderId: 9001, orderListId: -1, clientOrderId: c.url.searchParams.get('origClientOrderId'), price: '0.00000000', origQty: '0.25000000', executedQty: '0.25000000', cummulativeQuoteQty: '15000.00000000', status: 'FILLED', timeInForce: 'GTC', type: 'MARKET', side: 'SELL', stopPrice: '0.00000000', icebergQty: '0.00000000', time: NOW, updateTime: NOW, isWorking: true, workingTime: NOW, origQuoteOrderQty: '0.00000000', selfTradePreventionMode: 'EXPIRE_MAKER' })))
+    const result = await v.execute!(action({ cancel: [lifted], restore }))
+    expect(http.calls.find((c) => c.method === 'GET' && c.url.pathname === '/api/v3/order')!.url.searchParams.get('origClientOrderId')).toBe('margin-p1')
+    expect(result).toMatchObject({ kind: 'filled', quantity: '0.25000000', avgPrice: 60_000, protection: [{ kind: 'stop', ok: true }] })
+  })
+
+  it('an order Binance never got is reported as not sold, and the stop goes back', async () => {
+    const { venue: v } = venue(lostSale(() => ({ status: 400, body: { code: -2013, msg: 'Order does not exist.' } })))
+    await expect(v.execute!(action({ cancel: [lifted], restore }))).rejects.toThrow('Your stop at 57,000 is back. Binance testnet did not answer and has no such order: nothing was sold.')
+  })
+
+  it('when even the lookup gets no answer, it says the sale may have gone through and keeps the no-answer mark', async () => {
+    const { venue: v } = venue(lostSale(() => {
+      throw Object.assign(new Error('aborted'), { name: 'AbortError' })
+    }))
+    const error = await v.execute!(action({ cancel: [lifted], restore })).catch((e: unknown) => e as { message: string; noAnswer: boolean })
+    expect(error).toMatchObject({ noAnswer: true, message: expect.stringMatching(/the sale may have gone through/) })
   })
 })
 

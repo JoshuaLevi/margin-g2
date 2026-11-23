@@ -323,6 +323,9 @@ export function createApp(deps: ServerDeps) {
     } catch (error: unknown) {
       const message = error instanceof NotTestnetError || error instanceof BinanceError || error instanceof Error ? error.message : 'Order failed'
       await log(`failed: ${message}`)
+      // 504: no answer, so the order may or may not have gone through; the lens says so instead of "Not placed".
+      // (jsonError in @headsup/server has no 504; the body is the same shape.)
+      if (error instanceof BinanceError && error.noAnswer) return c.json({ ok: false, error: message }, 504)
       return jsonError(c, error instanceof NotTestnetError ? 403 : 502, message)
     }
   }

@@ -219,8 +219,16 @@ export function onVoiceError(s: State, message: string, now: number): State {
   return { ...s, mode: notice('Voice did not work', message, now, { retry: true, ms: 8_000 }) }
 }
 
-export function onExecuted(s: State, outcome: { ok: true; result: ExecResult } | { ok: false; message: string }, now: number): Step {
+/** The order may have gone through: no answer came back, so the lens never claims "Not placed". */
+export const MAYBE_SENT = 'The order may have gone through. Check the phone page before you try again.'
+
+export type ExecOutcome =
+  | { readonly ok: true; readonly result: ExecResult }
+  /** `unknown`: no answer reached the lens or the server, so nobody knows whether Binance took the order. */
+  | { readonly ok: false; readonly message: string; readonly unknown?: boolean }
+
+export function onExecuted(s: State, outcome: ExecOutcome, now: number): Step {
   if (s.mode.kind !== 'sending') return [s, []]
-  if (!outcome.ok) return [{ ...s, mode: notice('Not placed', outcome.message, now, { ms: 10_000 }) }, [{ type: 'refresh' }]]
+  if (!outcome.ok) return [{ ...s, mode: notice(outcome.unknown ? 'No answer' : 'Not placed', outcome.message, now, { ms: 10_000 }) }, [{ type: 'refresh' }]]
   return [{ ...s, mode: { kind: 'done', result: outcome.result, startedAt: now } }, [{ type: 'celebrate' }, { type: 'refresh' }]]
 }

@@ -16,7 +16,7 @@ import { formatQty } from '../../shared/format'
 import { distanceTo } from '../../shared/risk'
 import type { ExecResult } from '../../shared/types'
 import type { CancelledOrder, PlanAction, ProtectiveOrder, Venue, VenuePosition, VenueSnapshot } from '../venues'
-import { BinanceError, type BinanceClient } from './client'
+import { BinanceError, UNKNOWN_ORDER, type BinanceClient } from './client'
 import { putBackSentence, SPARK_CANDLES, sparkFromKlines, ttlCache } from './numbers'
 
 export const FUTURES_LABEL = 'Binance TESTNET'
@@ -230,7 +230,32 @@ export function createFuturesVenue(options: FuturesVenueOptions): Venue {
     if (lifted.length === 0) throw error instanceof BinanceError ? error : new BinanceError('Binance futures testnet failed', 0, null)
     const reason = (error instanceof BinanceError ? error.message : 'Binance futures testnet failed').replace(/\.+$/, '')
     // What happened to the stop comes first: the lens shows two lines of this message.
-    throw new BinanceError(`${putBackSentence(back)} ${reason}.`, error instanceof BinanceError ? error.status : 0, error instanceof BinanceError ? error.code : null)
+    throw new BinanceError(`${putBackSentence(back)} ${reason}.`, error instanceof BinanceError ? error.status : 0, error instanceof BinanceError ? error.code : null, error instanceof BinanceError && error.noAnswer)
+  }
+
+  type CloseAnswer = { orderId?: number; avgPrice?: string; executedQty?: string; cumQuote?: string; status?: string }
+
+  /** Reduce-only MARKET close tagged with the plan's client order id; a lost answer is looked up by it. */
+  async function close(action: PlanAction): Promise<CloseAnswer> {
+    try {
+      return await client.signed<CloseAnswer>('POST', '/fapi/v1/order', {
+        symbol: action.pair,
+        side: action.side,
+        type: 'MARKET',
+        quantity: action.quantity,
+        ...reduceParams(action),
+        newClientOrderId: action.clientOrderId,
+        newOrderRespType: 'RESULT',
+      })
+    } catch (error: unknown) {
+      if (!(error instanceof BinanceError) || !error.noAnswer) throw error
+      try {
+        return await client.signed<CloseAnswer>('GET', '/fapi/v1/order', { symbol: action.pair, origClientOrderId: action.clientOrderId })
+      } catch (lookup: unknown) {
+        if (lookup instanceof BinanceError && lookup.code === UNKNOWN_ORDER) throw new BinanceError('Binance testnet did not answer and has no such order: nothing was closed', 0, null)
+        throw new BinanceError('No answer from Binance testnet: the close may have gone through. Check before you try again.', 0, null, true)
+      }
+    }
   }
 
   async function execute(action: PlanAction): Promise<ExecResult> {
@@ -253,14 +278,7 @@ export function createFuturesVenue(options: FuturesVenueOptions): Venue {
       let quote: number
       let executedText: string | undefined
       try {
-        const placed = await client.signed<{ orderId?: number; avgPrice?: string; executedQty?: string; cumQuote?: string; status?: string }>('POST', '/fapi/v1/order', {
-          symbol: action.pair,
-          side: action.side,
-          type: 'MARKET',
-          quantity: action.quantity,
-          ...reduceParams(action),
-          newOrderRespType: 'RESULT',
-        })
+        const placed = await close(action)
         avg = Number(placed.avgPrice)
         executed = Number(placed.executedQty)
         quote = Number(placed.cumQuote)

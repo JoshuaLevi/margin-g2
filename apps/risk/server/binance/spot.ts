@@ -15,7 +15,7 @@
 import { distanceTo, movePct } from '../../shared/risk'
 import type { ExecResult, ProtectionResult } from '../../shared/types'
 import { formatQty } from '../../shared/format'
-import { BinanceError, type BinanceClient } from './client'
+import { BinanceError, UNKNOWN_ORDER, type BinanceClient } from './client'
 import { putBackSentence, SPARK_CANDLES, sparkFromKlines, ttlCache } from './numbers'
 import type { CancelledOrder, PlanAction, ProtectiveLeg, ProtectiveOrder, Venue, VenuePosition, VenueSnapshot } from '../venues'
 
@@ -235,7 +235,29 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
     if (lifted.length === 0) throw error instanceof BinanceError ? error : new BinanceError('Binance testnet failed', 0, null)
     const reason = (error instanceof BinanceError ? error.message : 'Binance testnet failed').replace(/\.+$/, '')
     // What happened to the stop comes first: the lens shows two lines of this message.
-    throw new BinanceError(`${putBackSentence(back)} ${reason}.`, error instanceof BinanceError ? error.status : 0, error instanceof BinanceError ? error.code : null)
+    throw new BinanceError(`${putBackSentence(back)} ${reason}.`, error instanceof BinanceError ? error.status : 0, error instanceof BinanceError ? error.code : null, error instanceof BinanceError && error.noAnswer)
+  }
+
+  type SaleAnswer = { executedQty?: string; cummulativeQuoteQty?: string; fills?: Array<{ price: string; qty: string }>; status?: string }
+
+  /**
+   * MARKET sell tagged with the plan's client order id. When the answer is lost on the way back,
+   * the order is looked up by that id: filled means filled, unknown means it was never placed.
+   */
+  async function sell(action: PlanAction): Promise<SaleAnswer> {
+    try {
+      return await client.signed<SaleAnswer>('POST', '/api/v3/order', { symbol: action.pair, side: 'SELL', type: 'MARKET', quantity: action.quantity, newClientOrderId: action.clientOrderId, newOrderRespType: 'FULL' })
+    } catch (error: unknown) {
+      if (!(error instanceof BinanceError) || !error.noAnswer) throw error
+      let found: SaleAnswer
+      try {
+        found = await client.signed<SaleAnswer>('GET', '/api/v3/order', { symbol: action.pair, origClientOrderId: action.clientOrderId })
+      } catch (lookup: unknown) {
+        if (lookup instanceof BinanceError && lookup.code === UNKNOWN_ORDER) throw new BinanceError('Binance testnet did not answer and has no such order: nothing was sold', 0, null)
+        throw new BinanceError('No answer from Binance testnet: the sale may have gone through. Check before you try again.', 0, null, true)
+      }
+      return found
+    }
   }
 
   async function execute(action: PlanAction): Promise<ExecResult> {
@@ -255,7 +277,7 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
     if (action.kind === 'market') {
       let result: { executedQty?: string; cummulativeQuoteQty?: string; fills?: Array<{ price: string; qty: string }> }
       try {
-        result = await client.signed('POST', '/api/v3/order', { symbol: action.pair, side: 'SELL', type: 'MARKET', quantity: action.quantity, newOrderRespType: 'FULL' })
+        result = await sell(action)
         if (!(Number(result.executedQty ?? 0) > 0)) throw new BinanceError('Not filled: the testnet order book had no buyers', 0, null)
       } catch (error: unknown) {
         return failWithPutBack(action.pair, lifted, error)

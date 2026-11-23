@@ -243,6 +243,7 @@ export function planFor(input: PlanInput): PlanOutcome {
     restore: draft.restore,
     positionSide: t.positionSide,
     reduceOnly: true,
+    clientOrderId: `margin-${input.id}`,
   }
   const expiresAt = input.now + PLAN_TTL_MS
   const view: PlanView = { id: input.id, positionId: p.id, kind, venueLabel: p.venueLabel, badge: p.badge, question: draft.question, detail: draft.detail, note: draft.note, capUsd, quote: p.quote, expiresAt: input.now + CONFIRM_MS }

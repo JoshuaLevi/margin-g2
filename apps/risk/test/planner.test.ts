@@ -22,7 +22,7 @@ describe('planner: plain words, reduce-only, caps', () => {
     expect(out.kind).toBe('plan')
     if (out.kind !== 'plan') return
     expect(out.plan.view).toMatchObject({ question: 'Close 0.25 BTC long on TESTNET?', detail: 'Market sell · reduce-only · ~15,000 USDT', note: '0.25 BTC left · stop 57,000 covers 0.1', expiresAt: NOW + CONFIRM_MS })
-    expect(out.plan.action).toEqual({ kind: 'market', pair: 'BTCUSDT', symbol: 'BTC', quote: 'USDT', side: 'SELL', quantity: '0.25000', stopPrice: null, cancel: [], restore: [], positionSide: null, reduceOnly: true })
+    expect(out.plan.action).toEqual({ kind: 'market', pair: 'BTCUSDT', symbol: 'BTC', quote: 'USDT', side: 'SELL', quantity: '0.25000', stopPrice: null, cancel: [], restore: [], positionSide: null, reduceOnly: true, clientOrderId: 'margin-p1' })
   })
 
   it('close all cancels the stop first, because the stop locks units', () => {

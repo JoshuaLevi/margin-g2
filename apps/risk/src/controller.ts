@@ -196,7 +196,10 @@ export async function createRiskApp(deps: ControllerDeps): Promise<RiskApp> {
             },
             (error: unknown) => {
               log.info(`order=failed ${message(error)}`)
-              step(machine.onExecuted(state, { ok: false, message: message(error) }, deps.now()))
+              // 0: the server did not answer the glasses; 504: Binance did not answer the server.
+              const lost = error instanceof ApiError && error.status === 0
+              const unknown = lost || (error instanceof ApiError && error.status === 504)
+              step(machine.onExecuted(state, { ok: false, message: lost ? machine.MAYBE_SENT : message(error), unknown }, deps.now()))
             },
           )
           .finally(deps.requestRender)

@@ -86,6 +86,9 @@ describe('session machine', () => {
     expect(m.onTick(done, T0 + 2_000 + m.DONE_MS)[0].mode.kind).toBe('session')
     const [failed] = m.onExecuted(sending, { ok: false, message: 'Binance testnet said: Account has insufficient balance' }, T0 + 2_000)
     expect(failed.mode).toMatchObject({ kind: 'notice', title: 'Not placed' })
+    // No answer: the order may have gone through, so the lens never says "Not placed".
+    const [unknown] = m.onExecuted(sending, { ok: false, message: m.MAYBE_SENT, unknown: true }, T0 + 2_000)
+    expect(unknown.mode).toMatchObject({ kind: 'notice', title: 'No answer', message: 'The order may have gone through. Check the phone page before you try again.' })
   })
 
   it('an unanswered card expires after 20 s and is cancelled on the server', () => {

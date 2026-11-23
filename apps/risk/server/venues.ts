@@ -76,6 +76,8 @@ export interface PlanAction {
   readonly restore: readonly ProtectiveLeg[]
   readonly positionSide: 'BOTH' | 'LONG' | 'SHORT' | null
   readonly reduceOnly: true
+  /** newClientOrderId of the main order, from the plan id: when Binance's answer is lost, Margin asks for the order by it. */
+  readonly clientOrderId: string
 }
 
 export interface Venue {

@@ -16,7 +16,7 @@ function venue(overrides = {}) {
 }
 
 const params = (url: URL) => Object.fromEntries([...url.searchParams].filter(([k]) => !['timestamp', 'signature', 'recvWindow'].includes(k)))
-const action = (over: Partial<PlanAction>): PlanAction => ({ kind: 'market', pair: 'BTCUSDT', symbol: 'BTC', quote: 'USDT', side: 'SELL', quantity: '0.1250', stopPrice: null, cancel: [], restore: [], positionSide: 'BOTH', reduceOnly: true, ...over })
+const action = (over: Partial<PlanAction>): PlanAction => ({ kind: 'market', pair: 'BTCUSDT', symbol: 'BTC', quote: 'USDT', side: 'SELL', quantity: '0.1250', stopPrice: null, cancel: [], restore: [], positionSide: 'BOTH', reduceOnly: true, clientOrderId: 'margin-p1', ...over })
 
 describe('futures rules', () => {
   it('uses the MARKET_LOT_SIZE step for market closes and the PRICE_FILTER tick', () => {
@@ -69,7 +69,7 @@ describe('futures venue orders', () => {
     const result = await v.execute!(action({}))
     const order = http.calls.find((c) => c.method === 'POST')!
     expect(order.url.pathname).toBe('/fapi/v1/order')
-    expect(params(order.url)).toEqual({ symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', quantity: '0.1250', reduceOnly: 'true', newOrderRespType: 'RESULT' })
+    expect(params(order.url)).toEqual({ symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', quantity: '0.1250', reduceOnly: 'true', newClientOrderId: 'margin-p1', newOrderRespType: 'RESULT' })
     expect(result).toEqual({ kind: 'filled', side: 'SELL', quantity: '0.1250', symbol: 'BTC', avgPrice: 60_990.5, notional: 7_623.81, quote: 'USDT', venueLabel: 'Binance TESTNET', protection: [] })
   })
 

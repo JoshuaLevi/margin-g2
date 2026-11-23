@@ -73,7 +73,7 @@ describe('futures venue orders', () => {
     const order = http.calls.find((c) => c.method === 'POST')!
     expect(order.url.pathname).toBe('/fapi/v1/order')
     expect(params(order.url)).toEqual({ symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', quantity: '0.1250', reduceOnly: 'true', newClientOrderId: 'margin-p1', newOrderRespType: 'RESULT' })
-    expect(result).toEqual({ kind: 'filled', side: 'SELL', quantity: '0.1250', symbol: 'BTC', avgPrice: 60_990.5, notional: 7_623.81, quote: 'USDT', venueLabel: 'Binance TESTNET', protection: [] })
+    expect(result).toEqual({ kind: 'filled', side: 'SELL', quantity: '0.1250', symbol: 'BTC', avgPrice: 60_990.5, notional: 7_623.81, quote: 'USDT', venueLabel: 'Binance TESTNET', protection: [], orderId: 777, status: 'FILLED' })
   })
 
   it('asks the order for its fill price when the answer has none', async () => {
@@ -104,7 +104,8 @@ describe('futures venue orders', () => {
     expect(cancel!.url.searchParams.get('algoId')).toBe('3000000123')
     expect(placed!.url.pathname).toBe('/fapi/v1/algoOrder')
     expect(params(placed!.url)).toEqual({ algoType: 'CONDITIONAL', symbol: 'BTCUSDT', side: 'SELL', type: 'STOP_MARKET', triggerPrice: '59800.0', workingType: 'MARK_PRICE', closePosition: 'true', priceProtect: 'true', newOrderRespType: 'RESULT' })
-    expect(result).toEqual({ kind: 'set', what: 'stop', stopPrice: 59_800, quantity: '0.2500', symbol: 'BTC', venueLabel: 'Binance TESTNET' })
+    // A conditional order on futures has an algo id and an algo status instead.
+    expect(result).toEqual({ kind: 'set', what: 'stop', stopPrice: 59_800, quantity: '0.2500', symbol: 'BTC', venueLabel: 'Binance TESTNET', orderId: 3000000200, status: 'NEW' })
     await v.execute!(action({ kind: 'takeProfit', stopPrice: '64000.0', quantity: '0.2500' }))
     expect(http.calls.filter((c) => c.method === 'POST').at(-1)!.url.searchParams.get('type')).toBe('TAKE_PROFIT_MARKET')
   })

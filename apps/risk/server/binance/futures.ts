@@ -202,8 +202,8 @@ export function createFuturesVenue(options: FuturesVenueOptions): Venue {
   const reduceParams = (action: PlanAction) => (action.positionSide === 'LONG' || action.positionSide === 'SHORT' ? { positionSide: action.positionSide } : { reduceOnly: 'true' })
 
   /** STOP_MARKET or TAKE_PROFIT_MARKET with closePosition: it closes whatever is open when it fires. */
-  async function placeAlgo(action: Pick<PlanAction, 'pair' | 'side' | 'positionSide'>, kind: 'stop' | 'takeProfit', triggerPrice: string): Promise<void> {
-    await client.signed('POST', '/fapi/v1/algoOrder', {
+  async function placeAlgo(action: Pick<PlanAction, 'pair' | 'side' | 'positionSide'>, kind: 'stop' | 'takeProfit', triggerPrice: string): Promise<{ orderId?: number; status?: string }> {
+    const answer = await client.signed<{ algoId?: unknown; algoStatus?: unknown }>('POST', '/fapi/v1/algoOrder', {
       algoType: 'CONDITIONAL',
       symbol: action.pair,
       side: action.side,
@@ -216,6 +216,11 @@ export function createFuturesVenue(options: FuturesVenueOptions): Venue {
       priceProtect: 'true',
       newOrderRespType: 'RESULT',
     })
+    // A conditional order lives in the Algo service: its id and status are algoId and algoStatus.
+    return {
+      ...(typeof answer?.algoId === 'number' ? { orderId: answer.algoId } : {}),
+      ...(typeof answer?.algoStatus === 'string' ? { status: answer.algoStatus } : {}),
+    }
   }
 
   /** The order failed after stops were lifted: set them again and say so in the error. */
@@ -278,8 +283,10 @@ export function createFuturesVenue(options: FuturesVenueOptions): Venue {
       let executed: number
       let quote: number
       let executedText: string | undefined
+      let ids: { orderId?: number; status?: string } = {}
       try {
         const placed = await close(action)
+        ids = { ...(placed.orderId !== undefined ? { orderId: placed.orderId } : {}), ...(placed.status ? { status: placed.status } : {}) }
         avg = Number(placed.avgPrice)
         executed = Number(placed.executedQty)
         quote = Number(placed.cumQuote)
@@ -295,15 +302,16 @@ export function createFuturesVenue(options: FuturesVenueOptions): Venue {
         return failWithPutBack(action, lifted, error)
       }
       // A partial close keeps the closePosition stop, which covers whatever is left: nothing to set again.
-      return { kind: 'filled', side: action.side, quantity: executedText ?? action.quantity, symbol: action.symbol, avgPrice: avg, notional: quote > 0 ? quote : avg * executed, quote: action.quote, venueLabel: FUTURES_LABEL, protection: [] }
+      return { kind: 'filled', side: action.side, quantity: executedText ?? action.quantity, symbol: action.symbol, avgPrice: avg, notional: quote > 0 ? quote : avg * executed, quote: action.quote, venueLabel: FUTURES_LABEL, protection: [], ...ids }
     }
     if (!action.stopPrice) return failWithPutBack(action, lifted, new BinanceError('Refused: a stop or take profit needs a price', 0, null))
+    let placed: { orderId?: number; status?: string }
     try {
-      await placeAlgo(action, action.kind, action.stopPrice)
+      placed = await placeAlgo(action, action.kind, action.stopPrice)
     } catch (error: unknown) {
       return failWithPutBack(action, lifted, error)
     }
-    return { kind: 'set', what: action.kind, stopPrice: Number(action.stopPrice), quantity: action.quantity, symbol: action.symbol, venueLabel: FUTURES_LABEL }
+    return { kind: 'set', what: action.kind, stopPrice: Number(action.stopPrice), quantity: action.quantity, symbol: action.symbol, venueLabel: FUTURES_LABEL, ...placed }
   }
 
   return { id: 'binance', label: FUTURES_LABEL, writable: true, snapshot, execute }

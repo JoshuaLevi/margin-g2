@@ -97,7 +97,8 @@ describe('spot venue orders', () => {
     expect(cancel!.method).toBe('DELETE')
     expect(cancel!.url.searchParams.get('orderId')).toBe('4242')
     expect(Object.fromEntries([...order!.url.searchParams].filter(([k]) => !['timestamp', 'signature', 'recvWindow'].includes(k)))).toEqual({ symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', quantity: '0.25000', newClientOrderId: 'margin-p1', newOrderRespType: 'FULL' })
-    expect(result).toMatchObject({ kind: 'filled', side: 'SELL', quantity: '0.25000', symbol: 'BTC' })
+    // Binance's own order id and status, so the lens can show what allOrders will list.
+    expect(result).toMatchObject({ kind: 'filled', side: 'SELL', quantity: '0.25000', symbol: 'BTC', orderId: 9001, status: 'FILLED' })
     if (result.kind === 'filled') expect(result.avgPrice).toBeCloseTo(59_999.5)
   })
 
@@ -107,7 +108,7 @@ describe('spot venue orders', () => {
     const order = http.calls.find((c) => c.method === 'POST')!
     expect(order.url.searchParams.get('type')).toBe('STOP_LOSS')
     expect(order.url.searchParams.get('stopPrice')).toBe('58500.00')
-    expect(result).toEqual({ kind: 'set', what: 'stop', stopPrice: 58_500, quantity: '0.50000', symbol: 'BTC', venueLabel: 'Binance spot TESTNET' })
+    expect(result).toEqual({ kind: 'set', what: 'stop', stopPrice: 58_500, quantity: '0.50000', symbol: 'BTC', venueLabel: 'Binance spot TESTNET', orderId: 9002, status: 'NEW' })
     await v.execute!(action({ kind: 'takeProfit', quantity: '0.50000', stopPrice: '64000.00' }))
     expect(http.calls.filter((c) => c.method === 'POST')[1]!.url.searchParams.get('type')).toBe('TAKE_PROFIT')
   })
@@ -138,7 +139,7 @@ describe('spot close half keeps the rest protected', () => {
     expect(writes(http.calls)).toEqual(['DELETE 4242', 'POST MARKET 0.25000', 'POST STOP_LOSS 0.25000'])
     const again = http.calls.filter((c) => c.method === 'POST')[1]!
     expect(Object.fromEntries([...again.url.searchParams].filter(([k]) => !['timestamp', 'signature', 'recvWindow'].includes(k)))).toEqual({ symbol: 'BTCUSDT', side: 'SELL', type: 'STOP_LOSS', quantity: '0.25000', stopPrice: '57000.00', newOrderRespType: 'RESULT' })
-    expect(result).toMatchObject({ kind: 'filled', protection: [{ kind: 'stop', stopPrice: 57_000, quantity: '0.25000', ok: true }] })
+    expect(result).toMatchObject({ kind: 'filled', protection: [{ kind: 'stop', stopPrice: 57_000, quantity: '0.25000', ok: true, orderId: 9002, status: 'NEW' }] })
   })
 
   it('a sale that fails puts the lifted stop back at its full size and says so', async () => {
@@ -184,7 +185,7 @@ describe('a lost answer is looked up, not guessed', () => {
     const { venue: v, http } = venue(lostSale((c) => ({ symbol: 'BTCUSDT', orderId: 9001, orderListId: -1, clientOrderId: c.url.searchParams.get('origClientOrderId'), price: '0.00000000', origQty: '0.25000000', executedQty: '0.25000000', cummulativeQuoteQty: '15000.00000000', status: 'FILLED', timeInForce: 'GTC', type: 'MARKET', side: 'SELL', stopPrice: '0.00000000', icebergQty: '0.00000000', time: NOW, updateTime: NOW, isWorking: true, workingTime: NOW, origQuoteOrderQty: '0.00000000', selfTradePreventionMode: 'EXPIRE_MAKER' })))
     const result = await v.execute!(action({ cancel: [lifted], restore }))
     expect(http.calls.find((c) => c.method === 'GET' && c.url.pathname === '/api/v3/order')!.url.searchParams.get('origClientOrderId')).toBe('margin-p1')
-    expect(result).toMatchObject({ kind: 'filled', quantity: '0.25000000', avgPrice: 60_000, protection: [{ kind: 'stop', ok: true }] })
+    expect(result).toMatchObject({ kind: 'filled', quantity: '0.25000000', avgPrice: 60_000, orderId: 9001, status: 'FILLED', protection: [{ kind: 'stop', ok: true }] })
   })
 
   it('an order Binance never got is reported as not sold, and the stop goes back', async () => {

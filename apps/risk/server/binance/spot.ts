@@ -226,8 +226,15 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
   }
 
   /** STOP_LOSS or TAKE_PROFIT sell: a market sell once the stop price trades. */
-  async function placeProtective(pair: string, leg: ProtectiveLeg): Promise<void> {
-    await client.signed('POST', '/api/v3/order', {
+  /** Binance's own id and status for an order, when the answer carried them. */
+  type Placed = { readonly orderId?: number; readonly status?: string }
+  const idOf = (answer: { orderId?: unknown; status?: unknown }): Placed => ({
+    ...(typeof answer.orderId === 'number' ? { orderId: answer.orderId } : {}),
+    ...(typeof answer.status === 'string' ? { status: answer.status } : {}),
+  })
+
+  async function placeProtective(pair: string, leg: ProtectiveLeg): Promise<Placed> {
+    const answer = await client.signed<{ orderId?: unknown; status?: unknown }>('POST', '/api/v3/order', {
       symbol: pair,
       side: 'SELL',
       type: leg.kind === 'stop' ? 'STOP_LOSS' : 'TAKE_PROFIT',
@@ -235,17 +242,18 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
       stopPrice: leg.stopPrice,
       newOrderRespType: 'RESULT',
     })
+    return idOf(answer ?? {})
   }
 
   /** Places each leg and says which ones made it; one failure does not stop the others. */
   async function placeAll(pair: string, legs: readonly ProtectiveLeg[]): Promise<ProtectionResult[]> {
     const out: ProtectionResult[] = []
     for (const leg of legs) {
-      const ok = await placeProtective(pair, leg).then(
-        () => true,
-        () => false,
+      const placed = await placeProtective(pair, leg).then(
+        (ids) => ({ ok: true, ...ids }),
+        () => ({ ok: false }),
       )
-      out.push({ kind: leg.kind, stopPrice: Number(leg.stopPrice), quantity: leg.quantity, ok })
+      out.push({ kind: leg.kind, stopPrice: Number(leg.stopPrice), quantity: leg.quantity, ...placed })
     }
     return out
   }
@@ -259,7 +267,7 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
     throw new BinanceError(`${putBackSentence(back)} ${reason}.`, error instanceof BinanceError ? error.status : 0, error instanceof BinanceError ? error.code : null, error instanceof BinanceError && error.noAnswer)
   }
 
-  type SaleAnswer = { executedQty?: string; cummulativeQuoteQty?: string; fills?: Array<{ price: string; qty: string }>; status?: string }
+  type SaleAnswer = { orderId?: number; executedQty?: string; cummulativeQuoteQty?: string; fills?: Array<{ price: string; qty: string }>; status?: string }
 
   /**
    * MARKET sell tagged with the plan's client order id. When the answer is lost on the way back,
@@ -296,7 +304,7 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
     }
     tradesCache.drop(action.pair)
     if (action.kind === 'market') {
-      let result: { executedQty?: string; cummulativeQuoteQty?: string; fills?: Array<{ price: string; qty: string }> }
+      let result: SaleAnswer
       try {
         result = await sell(action)
         if (!(Number(result.executedQty ?? 0) > 0)) throw new BinanceError('Not filled: the testnet order book had no buyers', 0, null)
@@ -310,15 +318,16 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
       const avg = filledQty > 0 ? fills.reduce((n, f) => n + Number(f.price) * Number(f.qty), 0) / filledQty : quoteQty / executed
       // What stays open gets its stop back, on the coins that are left.
       const protection = await placeAll(action.pair, action.restore)
-      return { kind: 'filled', side: 'SELL', quantity: result.executedQty ?? action.quantity, symbol: action.symbol, avgPrice: avg, notional: quoteQty || avg * executed, quote: action.quote, venueLabel: label, protection }
+      return { kind: 'filled', side: 'SELL', quantity: result.executedQty ?? action.quantity, symbol: action.symbol, avgPrice: avg, notional: quoteQty || avg * executed, quote: action.quote, venueLabel: label, protection, ...idOf(result) }
     }
     if (!action.stopPrice) return failWithPutBack(action.pair, lifted, new BinanceError('Refused: a stop or take profit needs a price', 0, null))
+    let placed: Placed
     try {
-      await placeProtective(action.pair, { kind: action.kind, stopPrice: action.stopPrice, quantity: action.quantity })
+      placed = await placeProtective(action.pair, { kind: action.kind, stopPrice: action.stopPrice, quantity: action.quantity })
     } catch (error: unknown) {
       return failWithPutBack(action.pair, lifted, error)
     }
-    return { kind: 'set', what: action.kind, stopPrice: Number(action.stopPrice), quantity: action.quantity, symbol: action.symbol, venueLabel: label }
+    return { kind: 'set', what: action.kind, stopPrice: Number(action.stopPrice), quantity: action.quantity, symbol: action.symbol, venueLabel: label, ...placed }
   }
 
   return { id: venueId, label, writable: true, snapshot, execute }

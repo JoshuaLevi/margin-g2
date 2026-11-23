@@ -136,6 +136,9 @@ export interface ProtectionResult {
   readonly stopPrice: number
   readonly quantity: string
   readonly ok: boolean
+  /** The venue's own id and status for the order placed again, when it answered. */
+  readonly orderId?: number
+  readonly status?: string
 }
 
 export type ExecResult =
@@ -150,8 +153,21 @@ export type ExecResult =
       readonly venueLabel: string
       /** Protective orders placed again for what stays open (spot close half); empty when none were touched. */
       readonly protection: readonly ProtectionResult[]
+      /** The venue's own order id and status ("FILLED"), so the lens shows what allOrders lists. */
+      readonly orderId?: number
+      readonly status?: string
     }
-  | { readonly kind: 'set'; readonly what: 'stop' | 'takeProfit'; readonly stopPrice: number; readonly quantity: string; readonly symbol: string; readonly venueLabel: string }
+  | {
+      readonly kind: 'set'
+      readonly what: 'stop' | 'takeProfit'
+      readonly stopPrice: number
+      readonly quantity: string
+      readonly symbol: string
+      readonly venueLabel: string
+      /** The venue's own order id and status ("NEW"); on futures the conditional order's algo id. */
+      readonly orderId?: number
+      readonly status?: string
+    }
 
 export interface ActionEntry {
   readonly at: number

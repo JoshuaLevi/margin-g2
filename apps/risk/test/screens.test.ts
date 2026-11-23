@@ -9,6 +9,7 @@ import { chartFor } from '../src/lens/chart'
 import { DIM, LIT, MID } from '@headsup/core/art/shapes'
 import { fits, textWidth } from '../src/lens/fit'
 import * as m from '../src/session/machine'
+import type { ExecResult } from '../shared/types'
 import { candles, hlShort, planView, position, spotEth, T0, withData } from './lens-helpers'
 
 const texts = (spec: ScreenSpec): TextSpec[] => spec.containers.filter((c): c is TextSpec => c.kind === 'text' && !c.capture)
@@ -209,6 +210,28 @@ describe('lens pages', () => {
     for (const spec of [set, filled, big]) {
       expectValid(spec)
       expect(texts(spec).filter((t) => t.content.endsWith('...')).map((t) => t.content)).toEqual([])
+    }
+  })
+
+  it("Filled and Set name Binance's own order id and status; a long id is shortened to fit, never the status", () => {
+    const eth = spotEth({ writable: true, size: 0.1407, sizeText: '0.1407', markPrice: 1_719, stopPrice: 1_630, risk: { kind: 'stop', price: 1_630, distance: 0.052, quantity: 0.1407, amount: 12.5 }, chart: { key: 'candles-binance-ETHUSDT-1', candles: candles(1_719) } })
+    const at = (result: ExecResult) => buildScreen({ ...withData([eth]), mode: { kind: 'done', result, startedAt: T0 } }, T0 + 2_000)
+    const sold = (orderId: number, status: string): ExecResult => ({ kind: 'filled', side: 'SELL', quantity: '0.0703', symbol: 'ETH', avgPrice: 1_719.13, notional: 120.85, quote: 'USDT', venueLabel: 'Binance spot TESTNET', protection: [{ kind: 'stop', stopPrice: 1_630, quantity: '0.0704', ok: true, orderId: orderId + 1, status: 'NEW' }], orderId, status })
+    const set = (orderId: number, status: string): ExecResult => ({ kind: 'set', what: 'stop', stopPrice: 1_640, quantity: '0.0396', symbol: 'ETH', venueLabel: 'Binance spot TESTNET', orderId, status })
+    // The live ids from the README's Verified table: the same number as the allOrders row.
+    expect(content(at(sold(11_917_670, 'FILLED')), 'title')).toBe('Filled · order 11917670 · FILLED')
+    expect(content(at(set(11_918_092, 'NEW')), 'title')).toBe('Set · order 11918092 · NEW')
+    // Without an id the page says what it always said.
+    const { orderId: _id, status: _st, ...bare } = sold(1, 'FILLED') as Extract<ExecResult, { kind: 'filled' }>
+    expect(content(at(bare), 'title')).toBe('Filled')
+    // The longest id JavaScript keeps exact, with the longest statuses: shortened to fit, status whole.
+    const max = Number.MAX_SAFE_INTEGER
+    for (const spec of [at(sold(max, 'PARTIALLY_FILLED')), at(set(max, 'EXPIRED_IN_MATCH'))]) {
+      const title = texts(spec).find((t) => t.name === 'title')!
+      expect(title.content).toMatch(/ · (PARTIALLY_FILLED|EXPIRED_IN_MATCH)$/)
+      expect(title.content).toContain(String(max).slice(-4))
+      expect(fits(title.content, title.width)).toBe(true)
+      expectValid(spec)
     }
   })
 

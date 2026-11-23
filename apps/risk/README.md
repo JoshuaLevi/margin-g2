@@ -57,7 +57,7 @@ The quoted lens texts below are from the live run above.
 2. **Alert.** When the price comes within your alert threshold of your stop (2 % by default, set on the phone page), the lens turns into one number, `STOP 4.9% AWAY` in a frame (with the threshold at 6 %), and one action under a tap: close half.
 3. **Say it.** Tap and say "close half", "close all", "close 25 percent", "stop at 1660" or "take profit at 1850". The server transcribes it and a rule parser reads it; anything unclear asks again.
 4. **Confirm.** A card says where the order goes and what happens, Trust Wallet style: `-> Binance spot TESTNET · cap 10,000 USDT`, `Close 0.0703 ETH long on TESTNET?`, `0.0704 ETH left · stop 1,630 covers it`, `> Yes   No`.
-5. **Done.** Yes sends a reduce-only order and the lens shows `Filled`, `Sold 0.0703 ETH at 1,719`, and `Stop 1,630 kept on 0.0704 ETH`.
+5. **Done.** Yes sends a reduce-only order and the lens shows `Filled`, `Sold 0.0703 ETH at 1,719`, and `Stop 1,630 kept on 0.0704 ETH`. The title also names Binance's own order id and status, the same as the `allOrders` row (`Filled · order 11917670 · FILLED`, `Set · order 11918092 · NEW`), so a write from the lens can be checked without trusting Margin. A long id is shortened to fit, the status never.
 
 Swipe moves between the pairs you hold. The menu (tap, then hold) has Close half and Close all without voice.
 

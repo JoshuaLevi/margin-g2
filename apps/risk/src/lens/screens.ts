@@ -69,6 +69,17 @@ function firstFit(candidates: readonly string[], width: number): string {
   return candidates.find((c) => fits(c, width)) ?? candidates[candidates.length - 1]!
 }
 
+/**
+ * "Filled · order 11917670 · FILLED": the venue's own id and status, the same as the allOrders row,
+ * so a write from the lens can be checked without trusting the app. When the box is too narrow
+ * the id is shortened; the status never is.
+ */
+function orderTitle(word: string, r: ExecResult, width: number): string {
+  if (r.orderId === undefined || !r.status) return word
+  const id = String(r.orderId)
+  return firstFit([`${word} · order ${id} · ${r.status}`, `${word} · #${id} · ${r.status}`, `${word} · #..${id.slice(-4)} · ${r.status}`, `${word} · ${r.status}`], width)
+}
+
 
 function pnlText(p: PositionView): string {
   if (p.pnl === null) return 'PnL not known yet'
@@ -302,7 +313,7 @@ function filledPage(s: State, r: Extract<ExecResult, { kind: 'filled' }>, tag: s
   if (!chart) return null
   const kept = protectionLine(r)
   return page('done', [
-    text(1, 'title', 0, 'Filled', 4),
+    text(1, 'title', 0, orderTitle('Filled', r, 576), 4),
     text(2, 'l1', 44, `${r.side === 'SELL' ? 'Sold' : 'Bought'} ${formatQty(r.quantity)} ${r.symbol}`, 3, HALF),
     text(3, 'l2', 88, firstFit([`at ${glance(r.avgPrice)} · ~${formatAmount(r.notional)} ${r.quote}`, `at ${glance(r.avgPrice)}`], HALF), 3, HALF),
     text(4, 'venue', 132, r.venueLabel, 2, HALF),
@@ -391,7 +402,7 @@ export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec
       const l2 = firstFit(r.kind === 'filled' ? [`${r.venueLabel} · ~${formatAmount(r.notional)} ${r.quote}`, `${r.venueLabel} · ~${formatAmount(r.notional)}`, r.venueLabel] : [`${r.venueLabel} · reduce-only`, r.venueLabel], w)
       return page('done', [
         image(1, 'frame', FRAME.x, FRAME.y, FRAME.size, FRAME.size, frame),
-        text(2, 'title', FRAME.y, title, 4, w, x),
+        text(2, 'title', FRAME.y, orderTitle(title, r, w), 4, w, x),
         text(3, 'l1', FRAME.y + 44, l1, 3, w, x),
         text(4, 'l2', FRAME.y + 88, l2, 2, w, x),
         ...(kept ? [text(5, 'l3', FRAME.y + 132, kept.text, kept.brightness, w, x)] : []),

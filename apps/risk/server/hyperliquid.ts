@@ -4,7 +4,7 @@
 //   POST https://api.hyperliquid.xyz/info {"type":"candleSnapshot","req":{coin,interval,startTime,endTime}}
 // Mainnet info is public and safe to read. Margin never calls /exchange: there is no code for it,
 // and info() refuses any request type outside the read-only list below.
-import { distanceTo } from '../shared/risk'
+import { riskLine } from '../shared/risk'
 import { formatQty, shortAddress } from '../shared/format'
 import type { HttpFetch } from './binance/client'
 import type { Venue, VenuePosition, VenueSnapshot } from './venues'
@@ -71,7 +71,7 @@ export function parseClearinghouse(json: unknown): ClearinghouseSummary {
         leverage: p.leverage?.value ?? null,
         marginMode: p.leverage?.type === 'isolated' ? ('isolated' as const) : ('cross' as const),
         marginUsed: p.marginUsed ? Number(p.marginUsed) : null,
-        risk: liq === null ? { kind: 'none' as const, price: null, distance: null } : { kind: 'liq' as const, price: liq, distance: distanceTo(side, mark, liq) },
+        risk: riskLine('liq', side, mark, liq, size),
         // Read-only: Risk does not read Hyperliquid orders.
         stopPrice: null,
         takeProfitPrice: null,

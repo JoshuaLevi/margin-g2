@@ -3,7 +3,7 @@
 // 20 s; the ETH short stays calm and is read-only, like Hyperliquid. Orders never leave the
 // server: they change the made-up position in the store. Everything is labelled DEMO.
 import type { Store } from '@headsup/server/store'
-import { distanceTo } from '../shared/risk'
+import { riskLine } from '../shared/risk'
 import { formatQty } from '../shared/format'
 import type { ExecResult } from '../shared/types'
 import type { PlanAction, Venue, VenuePosition, VenueSnapshot } from './venues'
@@ -83,7 +83,7 @@ function btcPosition(state: DemoState, now: number): VenuePosition {
     leverage: BTC.leverage,
     marginMode: 'isolated',
     marginUsed: margin,
-    risk: { kind: 'liq', price: BTC.liq, distance: distanceTo('long', mark, BTC.liq) },
+    risk: riskLine('liq', 'long', mark, BTC.liq, state.btcSize),
     stopPrice: state.btcStop,
     takeProfitPrice: state.btcTarget,
     spark: candles(demoBtcPrice, t, 'btc'),
@@ -115,7 +115,7 @@ function ethPosition(state: DemoState, now: number): VenuePosition {
     leverage: ETH.leverage,
     marginMode: 'cross',
     marginUsed: margin,
-    risk: { kind: 'liq', price: ETH.liq, distance: distanceTo('short', mark, ETH.liq) },
+    risk: riskLine('liq', 'short', mark, ETH.liq, ETH.size),
     stopPrice: null,
     takeProfitPrice: null,
     spark: candles(demoEthPrice, t, 'eth'),

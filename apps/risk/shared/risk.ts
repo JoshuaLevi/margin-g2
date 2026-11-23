@@ -1,5 +1,5 @@
 // Risk math. Pure and side-aware; tested in test/risk.test.ts.
-import type { Side } from './types'
+import type { RiskLine, Side } from './types'
 
 /** Cielo's liquidation alert fires at 2 %: the default, settable on the phone page. */
 export const DEFAULT_THRESHOLD_PCT = 2
@@ -56,3 +56,16 @@ export function movePct(side: Side, from: number, to: number): number | null {
 export function clampThreshold(pct: number): number {
   return Math.min(MAX_THRESHOLD_PCT, Math.max(MIN_THRESHOLD_PCT, Math.round(pct * 100) / 100))
 }
+
+/**
+ * A risk line with what it covers: `quantity` units, and the quote money between the mark and the
+ * line for those units (what a stop that fires now would cost; 0 once the line is crossed).
+ */
+export function riskLine(kind: 'liq' | 'stop', side: Side, mark: number, price: number | null, quantity: number): RiskLine {
+  const distance = distanceTo(side, mark, price)
+  if (price === null || distance === null) return { kind: 'none', price: null, distance: null, quantity: null, amount: null }
+  return { kind, price, distance, quantity, amount: Math.max(0, side === 'long' ? mark - price : price - mark) * quantity }
+}
+
+export const NO_RISK_LINE: RiskLine = { kind: 'none', price: null, distance: null, quantity: null, amount: null }
+

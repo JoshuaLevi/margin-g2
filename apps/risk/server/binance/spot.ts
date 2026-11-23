@@ -12,12 +12,12 @@
 //   DELETE /api/v3/order        signed                  lift a protective order that holds the coins
 // A stop locks the coins it would sell. Close half lifts it, sells, and sets it again on what is
 // left; when the sale fails, every lifted order is set again before the error goes back.
-import { distanceTo, movePct } from '../../shared/risk'
+import { distanceTo, movePct, NO_RISK_LINE } from '../../shared/risk'
 import type { ExecResult, ProtectionResult } from '../../shared/types'
 import { formatQty } from '../../shared/format'
 import { BinanceError, UNKNOWN_ORDER, type BinanceClient } from './client'
 import { putBackSentence, SPARK_CANDLES, sparkFromKlines, ttlCache } from './numbers'
-import type { CancelledOrder, PlanAction, ProtectiveLeg, ProtectiveOrder, Venue, VenuePosition, VenueSnapshot } from '../venues'
+import type { CancelledOrder, Fill, PlanAction, ProtectiveLeg, ProtectiveOrder, Venue, VenuePosition, VenueSnapshot } from '../venues'
 
 export const LABEL = 'Binance spot TESTNET'
 export const DEFAULT_SYMBOLS: readonly string[] = ['BTCUSDT', 'ETHUSDT']
@@ -91,6 +91,12 @@ export function averageEntry(trades: readonly Trade[], base: string, holding: nu
   return Math.abs(qty - holding) / holding <= 0.01 ? cost / qty : null
 }
 
+/** A myTrades row as a fill; the fee counts only when it is paid in the pair's own assets. */
+export function toFill(t: Trade, base: string, quote: string): Fill {
+  const fee = Number(t.commission)
+  return { time: t.time, side: t.isBuyer ? 'buy' : 'sell', qty: Number(t.qty), price: Number(t.price), quoteFee: t.commissionAsset === quote ? fee : 0, baseFee: t.commissionAsset === base ? fee : 0 }
+}
+
 /** The take profit closest to the price, the one that fires first. */
 function lowestTarget(orders: readonly ProtectiveOrder[]): number | null {
   const targets = orders.filter((o) => o.kind === 'takeProfit' && o.stopPrice > 0).map((o) => o.stopPrice)
@@ -128,8 +134,13 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
   const getKlines = (symbol: string) => klinesCache.get(symbol, () => client.publicGet<unknown[]>('/api/v3/klines', { symbol, interval: '1m', limit: SPARK_CANDLES + 1 }))
   const getTrades = (symbol: string) => tradesCache.get(symbol, () => client.signed<Trade[]>('GET', '/api/v3/myTrades', { symbol, limit: 500 }))
 
+  /** The holding per pair at the last snapshot: when it changed, new fills are fetched at once. */
+  const lastSize = new Map<string, number>()
+
   async function positionFor(r: SymbolRules, free: number, locked: number, mark: number): Promise<VenuePosition> {
     const size = free + locked
+    if (lastSize.get(r.symbol) !== size) tradesCache.drop(r.symbol)
+    lastSize.set(r.symbol, size)
     const [orders, history, candles] = await Promise.all([
       client.signed<RawOrder[]>('GET', '/api/v3/openOrders', { symbol: r.symbol }),
       getTrades(r.symbol).catch(() => [] as Trade[]),
@@ -140,6 +151,9 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
     // The stop closest to the price is the one that fires first.
     const stop = stops.length > 0 ? Math.max(...stops.map((o) => o.stopPrice)) : null
     const entry = averageEntry(history, r.base, size)
+    // What your stops cover, and what they would cost from here if they fired now.
+    const covered = Math.min(size, stops.reduce((n, o) => n + o.quantity, 0))
+    const atStake = stops.reduce((n, o) => n + Math.max(0, mark - o.stopPrice) * o.quantity, 0)
     return {
       id: `binance:${r.symbol}`,
       venue: 'binance',
@@ -158,12 +172,13 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
       leverage: null,
       marginMode: 'spot',
       marginUsed: null,
-      risk: stop === null ? { kind: 'none', price: null, distance: null } : { kind: 'stop', price: stop, distance: distanceTo('long', mark, stop) },
+      risk: stop === null ? NO_RISK_LINE : { kind: 'stop', price: stop, distance: distanceTo('long', mark, stop), quantity: covered, amount: atStake },
       stopPrice: stop,
       takeProfitPrice: lowestTarget(protective),
       spark: sparkFromKlines(candles, now(), `binance-${r.symbol}`),
       // On spot, an open stop or take profit locks the coins it would sell.
       trading: { pair: r.symbol, step: r.step, minQty: r.minQty, minNotional: r.minNotional, tick: r.tick, free, protective, locksUnits: true, positionSide: null },
+      fills: history.map((t) => toFill(t, r.base, r.quote)).sort((a, b) => a.time - b.time),
     }
   }
 

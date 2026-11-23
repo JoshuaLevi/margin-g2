@@ -5,7 +5,7 @@ import { CELEBRATION } from '@headsup/core/glasses/frames'
 import { captureLayer, image, line } from '@headsup/core/screens/layout'
 import type { Brightness, ContainerSpec, MenuItemSpec, ScreenSpec, TextSpec } from '@headsup/core/screens/spec'
 import { APP_NAME } from '../../shared/brand'
-import { formatAge, formatAmount, formatMoney, formatPct, formatPrice, formatQty, formatSignedMoney, nicePrice } from '../../shared/format'
+import { formatAge, formatAmount, formatMoney, formatPct, formatPnl, formatPrice, formatQty, formatSignedMoney, nicePrice } from '../../shared/format'
 import { meterGlyphs } from '../../shared/risk'
 import type { ExecResult, PositionView } from '../../shared/types'
 import { MENU, pageOf, positionsOf, selected, STALE_MS, type Page, type State } from '../session/machine'
@@ -58,11 +58,27 @@ function headOf(s: State, p: PositionView, alert: boolean): string {
   return `${alert ? 'ALERT · ' : ''}${p.symbol} ${p.side.toUpperCase()} ${p.sizeText} · ${lev} · ${badge}${list.length > 1 ? ` · ${index}/${list.length}` : ''}`
 }
 
+/** The first candidate that fits the box, so nothing ends in "...". */
+function firstFit(candidates: readonly string[], width: number): string {
+  return candidates.find((c) => fits(c, width)) ?? candidates[candidates.length - 1]!
+}
+
+const HALF = 320
+
 function pnlText(p: PositionView): string {
   if (p.pnl === null) return 'PnL not known yet'
-  const money = `${arrow(p.pnl)} ${formatSignedMoney(p.pnl)} ${p.quote}`
-  if (p.pnlBasis === 'session') return `${money} · session`
-  return p.pnlPct === null ? money : `${money} ${formatPct(p.pnlPct, true)}`
+  const money = `${arrow(p.pnl)} ${formatPnl(p.pnl)} ${p.quote}`
+  if (p.pnlBasis === 'session') return firstFit([`${money} this session`, `${money} session`, money], HALF)
+  return firstFit(p.pnlPct === null ? [money] : [`${money} ${formatPct(p.pnlPct, true)}`, money], HALF)
+}
+
+/** Spot: the cost basis from your own fills and P&L against it. Elsewhere: the mark price. */
+function priceText(p: PositionView): string {
+  const mark = `Mark ${formatPrice(p.markPrice)}`
+  if (p.marginMode !== 'spot') return mark
+  if (p.entryPrice === null) return firstFit([`${mark} · entry unknown`, mark], HALF)
+  const entry = `Entry ${formatPrice(p.entryPrice)}`
+  return firstFit(p.entryPnl === null ? [entry] : [`${entry} · ${arrow(p.entryPnl)} ${formatPnl(p.entryPnl)}`, entry], HALF)
 }
 
 const lineWord = (p: PositionView): string => (p.risk.kind === 'stop' ? 'STOP' : 'LIQ')
@@ -76,11 +92,31 @@ function meterText(p: PositionView): string {
   return `${lineWord(p)} ${meterGlyphs(p.risk.distance)} ${distanceText(p.risk.distance)}`
 }
 
+/** Spot: what the stop covers and what it costs from here if it fires; without a stop, the value. */
+function spotDetail(p: PositionView, ageText: string): string {
+  const mark = p.entryPrice !== null ? `Mark ${formatPrice(p.markPrice)}` : null
+  if (p.risk.kind !== 'stop' || p.risk.price === null) {
+    const value = `Value ${formatAmount(p.size * p.markPrice)} ${p.quote}`
+    return firstFit([[value, mark, ageText], [value, ageText]].map((parts) => parts.filter(Boolean).join(' · ')), 576)
+  }
+  const covered = p.risk.quantity ?? p.size
+  const stop = covered + 1e-12 >= p.size ? `Stop ${formatPrice(p.risk.price)}` : `Stop ${formatPrice(p.risk.price)} on ${formatQty(covered)} of ${p.sizeText}`
+  const cost = p.risk.amount === null || p.risk.amount === undefined ? null : `-${formatAmount(p.risk.amount)}`
+  const candidates = [
+    [stop, cost && `${cost} ${p.quote} if hit`, mark, ageText],
+    [stop, cost && `${cost} ${p.quote} if hit`, ageText],
+    [stop, cost && `${cost} if hit`, ageText],
+    [stop, ageText],
+  ]
+  return firstFit(candidates.map((parts) => parts.filter(Boolean).join(' · ')), 576)
+}
+
 function detailText(s: State, p: PositionView, now: number): string {
   const age = ageOf(s, p, now)
   const source = s.data?.sources.find((x) => x.venue === p.venue)
   if (s.error) return `Server not answering · data ${age.text}`
   if (source && !source.ok) return `${source.message ?? `${source.label} failed`} · ${age.text}`
+  if (p.marginMode === 'spot') return spotDetail(p, age.stale ? `STALE ${age.text}` : age.text)
   const level = p.risk.price !== null ? `${p.risk.kind === 'stop' ? 'Stop' : 'Liq'} ${formatPrice(p.risk.price)}` : null
   // On futures the stop is not the risk line (liquidation is), so it gets its own part.
   const stop = p.risk.kind !== 'stop' && p.stopPrice !== null ? `Stop ${formatPrice(p.stopPrice)}` : null
@@ -109,7 +145,8 @@ function sessionPage(s: State, p: PositionView, alert: boolean, now: number): Sc
   const stale = s.error !== null || ageOf(s, p, now).stale
   const distance = p.risk.distance ?? 0
   const hero = alert ? `${lineWord(p)} ${formatPct(distance)} AWAY` : pnlText(p)
-  const price = alert ? (p.pnl === null ? `Mark ${formatPrice(p.markPrice)}` : `${arrow(p.pnl)} ${formatSignedMoney(p.pnl)} ${p.quote}`) : `Mark ${formatPrice(p.markPrice)}`
+  // In an alert the distance takes the hero line and the P&L moves down to the second line.
+  const price = alert ? pnlText(p) : priceText(p)
   return page(
     alert ? 'alert' : 'session',
     [

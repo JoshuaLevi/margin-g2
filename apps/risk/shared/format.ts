@@ -36,6 +36,17 @@ export function formatSignedMoney(value: number): string {
   return `${value < 0 ? '-' : '+'}${body}`
 }
 
+/**
+ * P&L at a glance: whole units from 100 up (+1,235), cents below (+12.40). On the lens the decimal
+ * point looks like a comma, so it only appears where there are no thousands.
+ */
+export function formatPnl(value: number): string {
+  if (!Number.isFinite(value)) return '-'
+  const abs = Math.abs(value)
+  const body = abs >= 100 ? group(Math.round(abs).toFixed(0)) : group(abs.toFixed(2))
+  return `${value < 0 ? '-' : '+'}${body}`
+}
+
 /** Money without a sign: 7,700 / 412.50. */
 export function formatMoney(value: number): string {
   const abs = Math.abs(value)

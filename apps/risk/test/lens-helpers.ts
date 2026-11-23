@@ -9,6 +9,8 @@ export function position(over: Partial<PositionView> = {}): PositionView {
     id: 'demo:BTC', venue: 'demo', venueLabel: 'Binance DEMO', badge: 'DEMO', writable: true, symbol: 'BTC', quote: 'USDT', side: 'long', size: 0.15, sizeText: '0.15',
     entryPrice: 62_000, markPrice: 61_000, pnl: -150, pnlPct: -0.3226, pnlBasis: 'entry', leverage: 20, marginMode: 'isolated', marginUsed: 465,
     risk: { kind: 'liq', price: 59_100, distance: 0.0311 }, stopPrice: null, takeProfitPrice: null, spark: { key: 'spark-demo-btc-1', closes: [61_500, 61_200, 61_000] },
+    entryPnl: over.pnlBasis === 'session' ? null : (over.pnl ?? -150),
+    entryPnlPct: over.pnlBasis === 'session' ? null : (over.pnlPct ?? -0.3226),
     ...over,
   }
 }

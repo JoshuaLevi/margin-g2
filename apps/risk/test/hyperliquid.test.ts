@@ -32,7 +32,9 @@ describe('hyperliquid, read-only', () => {
     expect(btc!.risk.distance).toBeCloseTo(0.025)
     expect(eth).toMatchObject({ side: 'short', size: 4, markPrice: 1_700, sizeText: '4' })
     expect(eth!.risk.distance).toBeCloseTo(150 / 1700)
-    expect(sol!.risk).toEqual({ kind: 'none', price: null, distance: null })
+    expect(sol!.risk).toEqual({ kind: 'none', price: null, distance: null, quantity: null, amount: null })
+    // Liquidation covers the whole position: 0.25 BTC between 60,000 and 58,500.
+    expect(btc!.risk).toMatchObject({ quantity: 0.25, amount: 375 })
   })
 
   it('rejects a strange answer and reports failures as a status, not a crash', async () => {

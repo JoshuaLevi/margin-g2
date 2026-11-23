@@ -9,6 +9,10 @@ export interface RiskLine {
   readonly price: number | null
   /** Fraction of the mark price left before the line is hit (0.041 = 4.1 %), null when unknown. */
   readonly distance: number | null
+  /** Units the line covers: the whole position for liquidation, the stops' own quantity on spot. */
+  readonly quantity?: number | null
+  /** Quote money between the mark and the line for those units: what a stop that fires now would cost. */
+  readonly amount?: number | null
 }
 
 export interface Sparkline {
@@ -34,10 +38,14 @@ export interface PositionView {
   readonly sizeText: string
   readonly entryPrice: number | null
   readonly markPrice: number
+  /** The hero number. Spot: since this trading session started. Futures and Hyperliquid: against the entry. */
   readonly pnl: number | null
   readonly pnlPct: number | null
   /** "entry": against the entry price; "session": since this trading session started. */
   readonly pnlBasis: 'entry' | 'session' | null
+  /** Against the cost basis: the exchange's number on futures and Hyperliquid, your own fills on spot (null when they do not explain the holding). */
+  readonly entryPnl: number | null
+  readonly entryPnlPct: number | null
   readonly leverage: number | null
   /** "spot" for Binance spot holdings (the fallback), "cross" or "isolated" for perps. */
   readonly marginMode: 'spot' | 'cross' | 'isolated'

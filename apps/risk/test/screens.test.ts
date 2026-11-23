@@ -65,7 +65,7 @@ describe('lens pages', () => {
     const spec = buildScreen(withData([position(), hlShort()], {}, true), T0 + 4_000)
     expect(spec.name).toBe('session')
     expect(content(spec, 'head')).toBe('BTC LONG 0.15 · 20x · DEMO · 1/2')
-    expect(content(spec, 'hero')).toBe('▼ -150.00 USDT -32.3%')
+    expect(content(spec, 'hero')).toBe('▼ -150 USDT -32.3%')
     expect(texts(spec).find((t) => t.name === 'hero')!.brightness).toBe(4)
     expect(content(spec, 'meter')).toBe('LIQ ██████━━━━━━━━━━━━━━ 3.1%')
     expect([...content(spec, 'meter')].filter((c) => c === '█' || c === '━')).toHaveLength(20)
@@ -93,13 +93,33 @@ describe('lens pages', () => {
     expect(fits(content(big, 'detail'), 576)).toBe(true)
   })
 
-  it('spot fallback: stop as the risk line, session PnL, and a nudge to set a stop', () => {
+  it('spot: P&L since the session started, the stop as the risk line, and a nudge to set a stop', () => {
     const spec = buildScreen(withData([spotEth()]), T0 + 1_000)
     expect(content(spec, 'head')).toBe('ETH LONG 2 · spot · TESTNET')
-    expect(content(spec, 'hero')).toBe('▲ +12.40 USDT · session')
+    expect(content(spec, 'hero')).toBe('▲ +12.40 USDT this session')
+    expect(content(spec, 'price')).toBe('Mark 1,700 · entry unknown')
     expect(content(spec, 'meter')).toBe('No stop set · say "stop at 1,650"')
+    expect(content(spec, 'detail')).toBe('Value 3,400 USDT · now')
     const stopped = buildScreen(withData([spotEth({ risk: { kind: 'stop', price: 1_650, distance: 0.0294 } })]), T0 + 1_000)
     expect(content(stopped, 'meter')).toMatch(/^STOP █{6}━{14} 2.9%$/)
+  })
+
+  it('spot with your own fills: entry, P&L against it, the stop distance in % and in USDT', () => {
+    const btc = spotEth({ id: 'binance:BTCUSDT', symbol: 'BTC', size: 0.25, sizeText: '0.25', markPrice: 60_500, entryPrice: 59_200, entryPnl: 325, entryPnlPct: 0.022, pnl: 250, pnlPct: 0.0083, risk: { kind: 'stop', price: 57_000, distance: 0.0579, quantity: 0.25, amount: 875 } })
+    const spec = buildScreen(withData([btc]), T0 + 1_000)
+    expect(content(spec, 'hero')).toBe('▲ +250 USDT this session')
+    expect(content(spec, 'price')).toBe('Entry 59,200 · ▲ +325')
+    expect(content(spec, 'meter')).toMatch(/^STOP █{12}━{8} 5.8%$/)
+    expect(content(spec, 'detail')).toBe('Stop 57,000 · -875 USDT if hit · Mark 60,500 · now')
+    expectValid(spec)
+    // A stop on part of the holding says so: the rest is not covered.
+    const part = buildScreen(withData([{ ...btc, risk: { ...btc.risk, quantity: 0.1, amount: 350 } }]), T0 + 1_000)
+    expect(content(part, 'detail')).toBe('Stop 57,000 on 0.1 of 0.25 · -350 USDT if hit · now')
+    expectValid(part)
+    // In the alert the session P&L moves under the distance.
+    const alert = buildScreen(withData([{ ...btc, risk: { ...btc.risk, distance: 0.015 } }]), T0 + 1_000)
+    expect([content(alert, 'hero'), content(alert, 'price')]).toEqual(['STOP 1.5% AWAY', '▲ +250 USDT this session'])
+    expectValid(alert)
   })
 
   it('quiet: one small labelled corner value against the right edge, PnL or distance, plus DEMO in demo mode', () => {

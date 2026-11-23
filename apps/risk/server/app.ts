@@ -9,7 +9,6 @@ import { createPairing, randomToken } from '@headsup/server/pairing'
 import type { Store } from '@headsup/server/store'
 import { APP_NAME } from '../shared/brand'
 import { describeIntent, validIntent, type Parsed } from '../shared/commands'
-import { movePct, pnlBetween } from '../shared/risk'
 import type { ExecResult, Interpretation, PositionView, PositionsResponse, ProtectionResult, SetupStatus, SourceStatus } from '../shared/types'
 import { BinanceError, createBinanceClient, defaultFetch, type BinanceKeys, type HttpFetch } from './binance/client'
 import { createFuturesVenue } from './binance/futures'
@@ -20,7 +19,8 @@ import { createHyperliquidVenue, isAddress } from './hyperliquid'
 import { interpret } from './interpret'
 import { claimFromEnv, type ClaimPlan } from './plan-claim'
 import { planFor, recheck, type StoredPlan } from './planner'
-import { applySettings, capMaxFromEnv, loadSession, loadSettings, logAction, recentActions, saveSession, saveSettings, startSession } from './settings'
+import { sessionPnl, loadSession, saveSession, startSession } from './session'
+import { applySettings, capMaxFromEnv, loadSettings, logAction, recentActions, saveSettings } from './settings'
 import { toView, type Venue, type VenuePosition } from './venues'
 
 type Vars = DeviceVars & AccessVars
@@ -130,19 +130,24 @@ export function createApp(deps: ServerDeps) {
     return { positions: snaps.flatMap((s) => s.positions), sources: [...snaps.map((s) => s.status), ...missing] }
   }
 
-  /** PnL against the entry where the venue knows it, otherwise since the session started. */
+  /**
+   * The hero P&L. Futures and Hyperliquid: against the entry, as the exchange reports it. Spot:
+   * since this session first saw the position, with your own fills for what you sold or bought.
+   */
   async function withPnl(deviceId: string, positions: readonly VenuePosition[]): Promise<PositionView[]> {
-    const session = await loadSession(store, deviceId, now())
+    const at = now()
+    const session = await loadSession(store, deviceId, at)
     const baseline = { ...session.baseline }
     let changed = false
     const views = positions.map((p) => {
-      if (p.pnl !== null) return toView(p, { pnl: p.pnl, pnlPct: p.pnlPct, pnlBasis: 'entry' })
-      if (baseline[p.id] === undefined) {
-        baseline[p.id] = p.markPrice
-        changed = true
-      }
-      const from = baseline[p.id]!
-      return toView(p, { pnl: pnlBetween(p.side, p.size, from, p.markPrice), pnlPct: movePct(p.side, from, p.markPrice), pnlBasis: 'session' })
+      if (p.marginMode !== 'spot') return toView(p, { pnl: p.pnl, pnlPct: p.pnlPct, pnlBasis: p.pnl === null ? null : 'entry' })
+      const base = baseline[p.id]
+      const since = base ? sessionPnl(base, p.fills ?? [], p.size, p.markPrice) : null
+      if (since) return toView(p, { pnl: since.pnl, pnlPct: since.pct, pnlBasis: 'session' })
+      // First sight in this session, or the holding moved without fills: start counting from here.
+      baseline[p.id] = { mark: p.markPrice, size: p.size, at }
+      changed = true
+      return toView(p, { pnl: 0, pnlPct: 0, pnlBasis: 'session' })
     })
     if (changed) await saveSession(store, deviceId, { ...session, baseline })
     return views

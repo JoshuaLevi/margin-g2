@@ -64,7 +64,12 @@ describe('spot venue snapshot', () => {
     expect(btc).toMatchObject({ id: 'binance:BTCUSDT', symbol: 'BTC', side: 'long', size: 0.5, markPrice: 60_000, badge: 'TESTNET', writable: true, marginMode: 'spot', leverage: null })
     expect(btc!.entryPrice).toBeCloseTo(59_200)
     expect(btc!.pnl).toBeCloseTo(400)
-    expect(btc!.risk).toEqual({ kind: 'stop', price: 57_000, distance: 0.05 })
+    // The stop holds 0.1 of the 0.5 BTC: 300 USDT between the price and the stop for those coins.
+    expect(btc!.risk).toEqual({ kind: 'stop', price: 57_000, distance: 0.05, quantity: 0.1, amount: 300 })
+    expect(btc!.fills).toEqual([
+      { time: NOW - 300_000, side: 'buy', qty: 0.3, price: 58_000, quoteFee: 0, baseFee: 0 },
+      { time: NOW - 200_000, side: 'buy', qty: 0.2, price: 61_000, quoteFee: 0, baseFee: 0 },
+    ])
     expect(btc!.trading).toMatchObject({ pair: 'BTCUSDT', free: 0.4, locksUnits: true, protective: [{ orderId: 4242, kind: 'stop', stopPrice: 57_000, quantity: 0.1 }] })
     expect(btc).toMatchObject({ stopPrice: 57_000, takeProfitPrice: null })
     expect(btc!.spark?.closes).toHaveLength(30)

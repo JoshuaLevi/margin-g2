@@ -32,11 +32,24 @@ export interface TradingInfo {
   readonly positionSide: 'BOTH' | 'LONG' | 'SHORT' | null
 }
 
-export interface VenuePosition extends Omit<PositionView, 'pnl' | 'pnlPct' | 'pnlBasis'> {
-  /** Only for venues that know the entry (Hyperliquid, Binance with full trade history). */
+/** One of your own fills (spot myTrades), for P&L since the session started. Server-only. */
+export interface Fill {
+  readonly time: number
+  readonly side: 'buy' | 'sell'
+  readonly qty: number
+  readonly price: number
+  /** Fee paid in the quote asset (USDT), and in the base asset (it shrinks the holding). Fees in BNB are not counted. */
+  readonly quoteFee: number
+  readonly baseFee: number
+}
+
+export interface VenuePosition extends Omit<PositionView, 'pnl' | 'pnlPct' | 'pnlBasis' | 'entryPnl' | 'entryPnlPct'> {
+  /** Against the entry, only for venues that know it (futures, Hyperliquid, spot when your fills explain the holding). */
   readonly pnl: number | null
   readonly pnlPct: number | null
   readonly trading: TradingInfo | null
+  /** Spot: your recent fills of this pair, newest last. Never sent to the glasses. */
+  readonly fills?: readonly Fill[]
 }
 
 export interface VenueSnapshot {
@@ -90,6 +103,6 @@ export interface Venue {
 
 /** Strips server-only fields before positions go to the glasses. */
 export function toView(p: VenuePosition, pnl: { pnl: number | null; pnlPct: number | null; pnlBasis: PositionView['pnlBasis'] }): PositionView {
-  const { trading: _trading, ...rest } = p
-  return { ...rest, ...pnl }
+  const { trading: _trading, fills: _fills, ...rest } = p
+  return { ...rest, ...pnl, entryPnl: p.pnl, entryPnlPct: p.pnlPct }
 }

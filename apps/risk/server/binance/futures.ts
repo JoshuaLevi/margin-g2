@@ -13,7 +13,7 @@
 // Since 9 Dec 2025 conditional orders (STOP_MARKET, TAKE_PROFIT_MARKET, ...) live in the Algo
 // Service (change log 2025-11-06), so stops go through /fapi/v1/algoOrder, not /fapi/v1/order.
 import { formatQty } from '../../shared/format'
-import { distanceTo } from '../../shared/risk'
+import { riskLine } from '../../shared/risk'
 import type { ExecResult } from '../../shared/types'
 import type { CancelledOrder, PlanAction, ProtectiveOrder, Venue, VenuePosition, VenueSnapshot } from '../venues'
 import { BinanceError, UNKNOWN_ORDER, type BinanceClient } from './client'
@@ -135,7 +135,7 @@ export function toFuturesPosition(p: RawPosition, r: FuturesRules | undefined, c
     leverage: config?.leverage ?? null,
     marginMode: isolated ? 'isolated' : 'cross',
     marginUsed: margin > 0 ? margin : null,
-    risk: liq === null ? { kind: 'none', price: null, distance: null } : { kind: 'liq', price: liq, distance: distanceTo(side, mark, liq) },
+    risk: riskLine('liq', side, mark, liq, size),
     stopPrice: nearest(protective, 'stop', side === 'long'),
     takeProfitPrice: nearest(protective, 'takeProfit', side === 'long'),
     spark,

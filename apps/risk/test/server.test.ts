@@ -132,8 +132,11 @@ describe('real path: Binance spot testnet fallback (BINANCE_MARKET=spot) and Hyp
     expect(body.sources.map((x) => `${x.venue}:${x.ok}`)).toEqual(['binance:true', 'hyperliquid:true'])
     expect(body.positions.map((p) => p.id)).toEqual(['binance:BTCUSDT', 'binance:ETHUSDT', 'hyperliquid:BTC', 'hyperliquid:ETH', 'hyperliquid:SOL'])
     const eth = body.positions.find((p) => p.id === 'binance:ETHUSDT')!
-    expect(eth).toMatchObject({ pnlBasis: 'session', pnl: 0 })
-    expect(body.positions[0]).toMatchObject({ pnlBasis: 'entry', badge: 'TESTNET' })
+    // Spot: the hero is P&L since the session started; the cost basis comes from your own fills.
+    expect(eth).toMatchObject({ pnlBasis: 'session', pnl: 0, entryPnl: null })
+    expect(body.positions[0]).toMatchObject({ pnlBasis: 'session', pnl: 0, entryPrice: 59_200, badge: 'TESTNET' })
+    expect(body.positions[0]!.entryPnl).toBeCloseTo(400)
+    expect(body.positions[0]).not.toHaveProperty('fills')
     expect(body.positions.find((p) => p.id === 'hyperliquid:BTC')).toMatchObject({ badge: 'READ-ONLY', writable: false })
     expect(body.positions[0]).not.toHaveProperty('trading')
     // Every Binance call went to the testnet, every Hyperliquid call to the info endpoint.

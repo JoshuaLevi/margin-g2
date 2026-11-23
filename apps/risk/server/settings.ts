@@ -66,23 +66,3 @@ export async function logAction(store: Store, deviceId: string, entry: ActionEnt
 export async function recentActions(store: Store, deviceId: string): Promise<ActionEntry[]> {
   return (await store.get<ActionEntry[]>(`actions:${deviceId}`)) ?? []
 }
-
-/** Prices at the start of this trading session, for PnL where the entry is unknown (spot). */
-export interface SessionState {
-  readonly startedAt: number
-  readonly baseline: Readonly<Record<string, number>>
-}
-
-export async function startSession(store: Store, deviceId: string, now: number): Promise<SessionState> {
-  const state: SessionState = { startedAt: now, baseline: {} }
-  await store.set(`session:${deviceId}`, state)
-  return state
-}
-
-export async function loadSession(store: Store, deviceId: string, now: number): Promise<SessionState> {
-  return (await store.get<SessionState>(`session:${deviceId}`)) ?? startSession(store, deviceId, now)
-}
-
-export async function saveSession(store: Store, deviceId: string, state: SessionState): Promise<void> {
-  await store.set(`session:${deviceId}`, state)
-}

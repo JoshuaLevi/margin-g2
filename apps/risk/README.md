@@ -51,8 +51,8 @@ It ends with `verify-sim passed` and leaves a screenshot of every key page in `d
 1. Open https://testnet.binance.vision, choose **Log In with GitHub**, then **Generate HMAC_SHA256 Key**. Copy the API key and the secret (shown once).
 2. In `apps/risk`: `cp .env.example .env`, then fill in `BINANCE_TESTNET_API_KEY` and `BINANCE_TESTNET_API_SECRET`. Leave `BINANCE_MARKET` empty (spot is the default).
 3. `npm run smoke:binance` should print `ok   signed call to https://testnet.binance.vision (spot testnet)` and your BTC and ETH balances.
-4. The testnet gives a new account test coins, for example 1 BTC, which is more than the default 10,000 USDT size cap. Add `RISK_MAX_ORDER_USD=100000` to `.env` to close half of it, or keep the cap and watch Margin refuse: that is the cap working.
-5. `npm run server`, `npm run dev` and `npm run simulate` in three terminals. On the lens: tap and say "stop at" a price a little under the market (the listen page suggests one), confirm with a tap, then say "close half".
+4. Add `BINANCE_SYMBOLS=ETHUSDT` to `.env` and keep the default size cap of 10,000 USDT. The testnet's starting coins include 1 BTC, worth more than the cap, so on BTC Margin refuses close half: that is the cap working. The ETH you hold fits under it.
+5. `npm run server`, `npm run dev` and `npm run simulate` in three terminals. On the lens: tap and say "stop at" a price a little under the ETH price (the listen page suggests one), confirm with a tap, then say "close half".
 
 Voice needs `OPENROUTER_API_KEY` (the simulator feeds your Mac's microphone to the app). Without it the menu still has Close half and Close all. Every step, with the official pages: [SETUP.md](SETUP.md).
 

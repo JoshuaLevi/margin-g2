@@ -120,12 +120,17 @@ export interface SpotVenueOptions {
   readonly client: BinanceClient
   readonly symbols?: readonly string[]
   readonly now?: () => number
+  /** DEMO runs this same venue against its in-memory testnet, under its own id, label and badge. */
+  readonly as?: { readonly id: 'binance' | 'demo'; readonly label: string; readonly badge: string }
 }
 
 export function createSpotVenue(options: SpotVenueOptions): Venue {
   const { client } = options
   const symbols = (options.symbols && options.symbols.length > 0 ? options.symbols : DEFAULT_SYMBOLS).map((s) => s.toUpperCase())
   const now = options.now ?? Date.now
+  const venueId = options.as?.id ?? 'binance'
+  const label = options.as?.label ?? LABEL
+  const badge = options.as?.badge ?? 'TESTNET'
   const rulesCache = ttlCache<Map<string, SymbolRules>>(RULES_TTL_MS, now)
   const klinesCache = ttlCache<unknown[]>(KLINES_TTL_MS, now)
   const tradesCache = ttlCache<Trade[]>(TRADES_TTL_MS, now)
@@ -155,10 +160,10 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
     const covered = Math.min(size, stops.reduce((n, o) => n + o.quantity, 0))
     const atStake = stops.reduce((n, o) => n + Math.max(0, mark - o.stopPrice) * o.quantity, 0)
     return {
-      id: `binance:${r.symbol}`,
-      venue: 'binance',
-      venueLabel: LABEL,
-      badge: 'TESTNET',
+      id: `${venueId}:${r.symbol}`,
+      venue: venueId,
+      venueLabel: label,
+      badge,
       writable: true,
       symbol: r.base,
       quote: r.quote,
@@ -203,10 +208,10 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
         return [{ r, free, locked, mark }]
       })
       const positions = await Promise.all(held.map((h) => positionFor(h.r, h.free, h.locked, h.mark)))
-      return { positions, status: { venue: 'binance', label: LABEL, configured: true, ok: true, message: positions.length === 0 ? `Nothing held in ${symbols.join(', ')}` : null } }
+      return { positions, status: { venue: venueId, label, configured: true, ok: true, message: positions.length === 0 ? `Nothing held in ${symbols.join(', ')}` : null } }
     } catch (error: unknown) {
       const message = error instanceof BinanceError ? error.message : 'Binance testnet failed'
-      return { positions: [], status: { venue: 'binance', label: LABEL, configured: true, ok: false, message } }
+      return { positions: [], status: { venue: venueId, label, configured: true, ok: false, message } }
     }
   }
 
@@ -304,7 +309,7 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
       const avg = filledQty > 0 ? fills.reduce((n, f) => n + Number(f.price) * Number(f.qty), 0) / filledQty : quoteQty / executed
       // What stays open gets its stop back, on the coins that are left.
       const protection = await placeAll(action.pair, action.restore)
-      return { kind: 'filled', side: 'SELL', quantity: result.executedQty ?? action.quantity, symbol: action.symbol, avgPrice: avg, notional: quoteQty || avg * executed, quote: action.quote, venueLabel: LABEL, protection }
+      return { kind: 'filled', side: 'SELL', quantity: result.executedQty ?? action.quantity, symbol: action.symbol, avgPrice: avg, notional: quoteQty || avg * executed, quote: action.quote, venueLabel: label, protection }
     }
     if (!action.stopPrice) return failWithPutBack(action.pair, lifted, new BinanceError('Refused: a stop or take profit needs a price', 0, null))
     try {
@@ -312,8 +317,8 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
     } catch (error: unknown) {
       return failWithPutBack(action.pair, lifted, error)
     }
-    return { kind: 'set', what: action.kind, stopPrice: Number(action.stopPrice), quantity: action.quantity, symbol: action.symbol, venueLabel: LABEL }
+    return { kind: 'set', what: action.kind, stopPrice: Number(action.stopPrice), quantity: action.quantity, symbol: action.symbol, venueLabel: label }
   }
 
-  return { id: 'binance', label: LABEL, writable: true, snapshot, execute }
+  return { id: venueId, label, writable: true, snapshot, execute }
 }

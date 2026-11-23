@@ -5,7 +5,7 @@ import { validateSpec } from '@headsup/core/screens/limits'
 import type { ScreenSpec, TextSpec } from '@headsup/core/screens/spec'
 import { drawSpark } from '../src/lens/spark'
 import { TEXT_PRIORITY } from '../src/controller'
-import { buildScreen, demoScript, MENU_ITEMS, SPARK } from '../src/lens/screens'
+import { buildScreen, demoScript, examples, MENU_ITEMS, SPARK } from '../src/lens/screens'
 import { fits, textWidth } from '../src/lens/fit'
 import * as m from '../src/session/machine'
 import { hlShort, planView, position, spotEth, T0, withData } from './lens-helpers'
@@ -112,6 +112,8 @@ describe('lens pages', () => {
     expect(content(spec, 'meter')).toMatch(/^STOP █{12}━{8} 5.8%$/)
     expect(content(spec, 'detail')).toBe('Stop 57,000 · -875 USDT if hit · Mark 60,500 · now')
     expectValid(spec)
+    expect(examples(btc)).toBe('"stop at 59,900" · "close 25%"')
+    expect(content(buildScreen(withData([{ ...btc, risk: { ...btc.risk, amount: 83.71 } }]), T0 + 1_000), 'detail')).toMatch(/^Stop 57,000 · -84 USDT if hit/)
     // A stop on part of the holding says so: the rest is not covered.
     const part = buildScreen(withData([{ ...btc, risk: { ...btc.risk, quantity: 0.1, amount: 350 } }]), T0 + 1_000)
     expect(content(part, 'detail')).toBe('Stop 57,000 on 0.1 of 0.25 · -350 USDT if hit · now')
@@ -160,7 +162,7 @@ describe('lens pages', () => {
     expect(keys.map((k) => (k?.kind === 'image' ? k.imageKey : ''))).toEqual(['done-1', 'done-2', 'done-3', 'done-4', 'done-4'])
     const spec = buildScreen(state, T0 + 2_000)
     expect(content(spec, 'title')).toBe('Filled')
-    expect(content(spec, 'l1')).toBe('Sold 0.075 BTC at 60,180.25')
+    expect(content(spec, 'l1')).toBe('Sold 0.075 BTC at 60,180')
   })
 
   it('filled after a partial close: the stop that covers the rest, or loudly the one that is not back', () => {
@@ -210,9 +212,9 @@ describe('lens pages', () => {
     }
   })
 
-  it('the DEMO script starts with a stop just under the price, then close half', () => {
-    expect(demoScript(position({ markPrice: 60_180 }), 0)).toBe('stop at 59,600')
-    expect(demoScript(position(), 1)).toBe('close half')
+  it('the DEMO script says close half first, then a stop just under the price', () => {
+    expect(demoScript(position(), 0)).toBe('close half')
+    expect(demoScript(position({ markPrice: 60_180 }), 1)).toBe('stop at 59,600')
   })
 })
 

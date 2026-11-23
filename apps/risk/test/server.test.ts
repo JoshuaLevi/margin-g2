@@ -43,39 +43,47 @@ describe('server basics', () => {
   })
 })
 
-describe('DEMO: the whole flow without keys', () => {
-  it('drifts, plans close half, fills it on the made-up venue and logs it', async () => {
+describe('DEMO: the real spot path on an in-memory testnet, without keys', () => {
+  it('a held position with its stop drifts into the alert; close half keeps the stop on the rest', async () => {
     const s = await setup()
     await s.post('/api/me/session?demo=1', {})
     const first = await s.get<PositionsResponse>('/api/me/positions?demo=1')
     expect(first.demo).toBe(true)
-    expect(first.positions.map((p) => `${p.id} ${p.badge}`)).toEqual(['demo:BTC DEMO', 'demo:ETH DEMO READ-ONLY'])
-    const startDistance = first.positions[0]!.risk.distance!
+    expect(first.positions.map((p) => `${p.id} ${p.badge}`)).toEqual(['demo:BTCUSDT DEMO', 'demo:ETH DEMO READ-ONLY'])
+    const btc = first.positions[0]!
+    // Two made-up buys (entry 61,600) and a stop at 60,000 on all 0.15 BTC.
+    expect(btc).toMatchObject({ marginMode: 'spot', size: 0.15, pnlBasis: 'session', pnl: 0, stopPrice: 60_000, risk: { kind: 'stop', price: 60_000, quantity: 0.15 } })
+    expect(btc.entryPrice).toBeCloseTo(61_600)
+    expect(btc.risk.distance!).toBeGreaterThan(0.025)
     s.advance(25_000)
-    const later = await s.get<PositionsResponse>('/api/me/positions?demo=1')
-    expect(later.positions[0]!.risk.distance!).toBeLessThan(0.02)
-    expect(startDistance).toBeGreaterThan(0.04)
+    const later = (await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions[0]!
+    expect(later.risk.distance!).toBeLessThan(0.02)
+    expect(later.pnl!).toBeLessThan(0)
 
-    const plan = await s.post<Interpretation>('/api/me/plan?demo=1', { positionId: 'demo:BTC', intent: { kind: 'close', fraction: 0.5 }, source: 'alert' })
-    expect(plan).toMatchObject({ kind: 'plan', plan: { question: 'Close 0.075 BTC long on DEMO?', badge: 'DEMO' } })
+    const plan = await s.post<Interpretation>('/api/me/plan?demo=1', { positionId: 'demo:BTCUSDT', intent: { kind: 'close', fraction: 0.5 }, source: 'alert' })
+    expect(plan).toMatchObject({ kind: 'plan', plan: { question: 'Close 0.075 BTC long on DEMO?', badge: 'DEMO', note: '0.075 BTC left · stop 60,000 covers it' } })
     if (plan.kind !== 'plan') return
     const filled = (await s.post<{ ok: boolean; result: ExecResult }>('/api/me/orders', { planId: plan.plan.id })).result
-    expect(filled).toMatchObject({ kind: 'filled', quantity: '0.075', symbol: 'BTC', venueLabel: 'Binance DEMO' })
-    expect((await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions[0]!.size).toBe(0.075)
+    expect(filled).toMatchObject({ kind: 'filled', quantity: '0.07500000', symbol: 'BTC', venueLabel: 'Binance spot DEMO', protection: [{ kind: 'stop', stopPrice: 60_000, quantity: '0.07500', ok: true }] })
+    const after = (await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions[0]!
+    expect(after).toMatchObject({ size: 0.075, stopPrice: 60_000, risk: { kind: 'stop', quantity: 0.075 } })
+    // The session keeps what the sold half did: same price, same session P&L.
+    expect(after.pnl!).toBeCloseTo(later.pnl!, 0)
     const { actions } = await s.get<{ actions: Array<{ result: string; source: string }> }>('/api/me/actions')
-    expect(actions[0]).toMatchObject({ source: 'alert', result: expect.stringMatching(/^filled 0.075 BTC at/) })
+    expect(actions[0]).toMatchObject({ source: 'alert', result: expect.stringMatching(/^filled 0.07500000 BTC at .*; stop 60000 set again on 0.07500$/) })
     // Nothing left the server in DEMO mode.
     expect(s.http.calls).toHaveLength(0)
   })
 
   it('reads a typed (scripted) voice command with the real parser and refuses the read-only one', async () => {
     const s = await setup()
-    const stop = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:BTC', text: 'stop at 60,000' })
-    expect(stop).toMatchObject({ kind: 'plan', heard: 'stop at 60,000', plan: { kind: 'stop', question: 'Stop at 60,000 for 0.15 BTC on DEMO?' } })
-    if (stop.kind === 'plan') expect((await s.post<{ result: ExecResult }>('/api/me/orders', { planId: stop.plan.id })).result).toMatchObject({ kind: 'set', what: 'stop', stopPrice: 60_000 })
+    const stop = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:BTCUSDT', text: 'stop at 60,500' })
+    expect(stop).toMatchObject({ kind: 'plan', heard: 'stop at 60,500', plan: { kind: 'stop', question: 'Stop at 60,500 for 0.15 BTC on DEMO?', note: 'Replaces your stop at 60,000' } })
+    if (stop.kind === 'plan') expect((await s.post<{ result: ExecResult }>('/api/me/orders', { planId: stop.plan.id })).result).toMatchObject({ kind: 'set', what: 'stop', stopPrice: 60_500 })
+    expect((await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions[0]).toMatchObject({ stopPrice: 60_500, risk: { quantity: 0.15 } })
     const eth = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:ETH', text: 'close all' })
     expect(eth).toMatchObject({ kind: 'refused', message: expect.stringMatching(/read-only/) })
-    const unclear = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:BTC', text: 'buy the dip' })
+    const unclear = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:BTCUSDT', text: 'buy the dip' })
     expect(unclear).toMatchObject({ kind: 'ask' })
   })
 })
@@ -83,7 +91,7 @@ describe('DEMO: the whole flow without keys', () => {
 describe('one card, one order', () => {
   it('two confirms of the same plan at the same moment send one order', async () => {
     const s = await setup()
-    const plan = await s.post<Interpretation>('/api/me/plan?demo=1', { positionId: 'demo:BTC', intent: { kind: 'close', fraction: 0.5 } })
+    const plan = await s.post<Interpretation>('/api/me/plan?demo=1', { positionId: 'demo:BTCUSDT', intent: { kind: 'close', fraction: 0.5 } })
     if (plan.kind !== 'plan') throw new Error(plan.kind)
     const [a, b] = await Promise.all([s.send('/api/me/orders', { planId: plan.plan.id }), s.send('/api/me/orders', { planId: plan.plan.id })])
     // The plan is claimed atomically: the second one finds it used up.

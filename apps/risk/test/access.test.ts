@@ -64,13 +64,13 @@ describe('access code (Margin)', () => {
     const s = await setup({ ...KEYS, VERCEL: '1' })
     expect((await s.post('/api/me/session?demo=1')).status).toBe(200)
     const first = (await (await s.get('/api/me/positions?demo=1')).json()) as PositionsResponse
-    expect(first.positions.map((p) => p.id)).toEqual(['demo:BTC', 'demo:ETH'])
-    const plan = (await (await s.post('/api/me/plan?demo=1', { positionId: 'demo:BTC', intent: { kind: 'close', fraction: 0.5 }, source: 'alert' })).json()) as Interpretation
+    expect(first.positions.map((p) => p.id)).toEqual(['demo:BTCUSDT', 'demo:ETH'])
+    const plan = (await (await s.post('/api/me/plan?demo=1', { positionId: 'demo:BTCUSDT', intent: { kind: 'close', fraction: 0.5 }, source: 'alert' })).json()) as Interpretation
     if (plan.kind !== 'plan') throw new Error(plan.kind)
     const filled = (await (await s.post('/api/me/orders?demo=1', { planId: plan.plan.id })).json()) as { result: ExecResult }
-    expect(filled.result).toMatchObject({ kind: 'filled', venueLabel: 'Binance DEMO' })
+    expect(filled.result).toMatchObject({ kind: 'filled', venueLabel: 'Binance spot DEMO' })
     // The scripted voice command: rules only, no OpenRouter fallback without the code.
-    const unclear = (await (await s.post('/api/me/command?demo=1', { positionId: 'demo:BTC', text: 'buy the dip' })).json()) as Interpretation
+    const unclear = (await (await s.post('/api/me/command?demo=1', { positionId: 'demo:BTCUSDT', text: 'buy the dip' })).json()) as Interpretation
     expect(unclear.kind).toBe('ask')
     expect((await s.post('/api/me/plans/cancel?demo=1', { planId: 'none' })).status).toBe(200)
     const voice = await s.app.request('/api/me/voice?demo=1&position=demo:BTC', { method: 'POST', headers: { ...s.auth, 'Content-Type': 'audio/wav' }, body: pcmToWav(new Uint8Array(32_000)) as BodyInit })

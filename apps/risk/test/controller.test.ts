@@ -81,7 +81,7 @@ describe('controller', () => {
     app.onGesture({ type: 'menu', itemId: 1 }, h.now())
     expect(app.screen(h.now()).name).toBe('listen')
     await h.advance(2_500)
-    expect(h.calls.find((c) => c.path === '/api/me/command?demo=1')).toMatchObject({ body: { positionId: 'demo:BTC', text: expect.stringMatching(/^stop at /) } })
+    expect(h.calls.find((c) => c.path === '/api/me/command?demo=1')).toMatchObject({ body: { positionId: 'demo:BTC', text: 'close half' } })
     expect(app.screen(h.now()).name).toBe('confirm')
     await h.advance(500)
     app.onGesture({ type: 'tap' }, h.now())

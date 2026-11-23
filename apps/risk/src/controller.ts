@@ -191,7 +191,8 @@ export async function createRiskApp(deps: ControllerDeps): Promise<RiskApp> {
           .then((a) => a.post<{ ok: true; result: ExecResult }>(withDemo('/api/me/orders', demo), { planId: effect.planId }))
           .then(
             (r) => {
-              log.info(`order=${r.result.kind}`)
+              const kept = r.result.kind === 'filled' ? r.result.protection.map((p) => `${p.kind}:${p.stopPrice}:${p.quantity}:${p.ok ? 'kept' : 'LOST'}`).join(',') : ''
+              log.info(`order=${r.result.kind}${kept ? ` protection=${kept}` : ''}`)
               step(machine.onExecuted(state, { ok: true, result: r.result }, deps.now()))
             },
             (error: unknown) => {

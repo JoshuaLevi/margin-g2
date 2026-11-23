@@ -1,10 +1,11 @@
 // Simulator check in DEMO mode: starts the server, the dev server and the official simulator,
-// walks the whole session (session, swipe to the read-only position, the liquidation alert,
-// close half from the alert, a voice command from the menu, the quiet page), saves a
-// screenshot of each key screen in demo/verify/, and fails on console problems.
+// and walks the real spot flow on DEMO's in-memory spot testnet: a held position with its stop,
+// the read-only Hyperliquid position, the stop alert, "close half" by voice, the confirm card, the
+// sale with the stop set again on the rest, a new stop by voice, and the quiet page. Saves a
+// screenshot of each key screen in demo/verify/ and fails on console problems.
 // SIM_QUERY='' runs the real path instead (needs .env); then only the first screen is checked.
-// VERIFY_PART=alert|voice|quiet runs one part from a fresh start: a shorter run, for when a
-// loaded Mac makes the bridge stall ("got no answer") and you need to tell load from a bug.
+// VERIFY_PART=voice|quiet runs one part from a fresh start: a shorter run, for when a loaded Mac
+// makes the bridge stall ("got no answer") and you need to tell load from a bug.
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,31 +50,19 @@ async function main() {
   }
 
   if (QUERY.includes('demo=1')) {
-    await step('session page', 'screen=session ', 20_000, 0)
+    await step('session page: spot BTC with its stop, entry and session P&L', 'screen=session ', 20_000, 0)
     await shot('01-session')
     let from = 0
 
-    if (runs('alert')) {
+    if (runs('voice')) {
       from = sim.mark()
       await sim.input('down')
       await step('swipe to the read-only Hyperliquid position', 'position=demo:ETH', 10_000, from)
       await shot('02-session-readonly')
-      // The made-up BTC long drifts into the 2 % zone about 20 s after the session starts.
-      await step('liquidation alert', 'screen=alert ', 60_000, from)
+      // The made-up BTC slides until its stop is within the 2 % alert, about 20 s after the start.
+      await step('stop alert (pulls BTC to the front)', 'screen=alert ', 60_000, from)
       await shot('03-alert')
-      from = sim.mark()
-      await sim.input('click')
-      await step('confirm card from the alert (close half)', 'screen=confirm ', 20_000, from)
-      await shot('04-confirm')
-      from = sim.mark()
-      await sim.input('click')
-      await step('order filled', 'screen=done ', 20_000, from)
-      await sleep(500)
-      await shot('05-filled')
-      await step('back to the session', 'screen=alert ', 15_000, from)
-    }
 
-    if (runs('voice')) {
       // Let the last rebuild settle before the OS menu opens on top of it.
       await sleep(1500)
       from = sim.mark()
@@ -82,18 +71,33 @@ async function main() {
       await sim.input('click')
       await step('listening from the menu (Speak a command)', 'screen=listen ', 10_000, from)
       // DEMO listens for 2.5 s and the page has no image: shoot at once.
-      await shot('06-listen', 300)
-      await step('voice confirm card', 'screen=confirm ', 20_000, from)
-      await shot('07-confirm-voice')
+      await shot('04-listen', 300)
+      await step('confirm card for "close half"', 'screen=confirm ', 20_000, from)
+      await shot('05-confirm-close-half')
       from = sim.mark()
       await sim.input('click')
-      await step('stop set', 'screen=done ', 20_000, from)
-      from = sim.mark()
+      await step('sold on the in-memory spot testnet, the stop set again on what is left', 'order=filled protection=stop:60000:0.07500:kept', 20_000, from)
+      await step('Filled page', 'screen=done ', 10_000, from)
       await sleep(500)
-      await shot('08-set')
-      // Alert or session, whichever the made-up price is in by now.
-      await step('back to the session', 'screen=', 15_000, from)
-      await shot('10-after-stop')
+      await shot('06-filled-stop-kept')
+      await step('back to the session (still near the stop)', 'screen=alert ', 15_000, from)
+      await shot('07-after-close-half')
+
+      await sleep(1500)
+      from = sim.mark()
+      await sim.input('context_menu')
+      await sleep(800)
+      await sim.input('click')
+      await step('second voice command', 'screen=listen ', 10_000, from)
+      await step('confirm card for a tighter stop', 'screen=confirm ', 20_000, from)
+      await shot('08-confirm-stop')
+      from = sim.mark()
+      await sim.input('click')
+      await step('stop set', 'order=set', 20_000, from)
+      await step('Set page', 'screen=done ', 10_000, from)
+      await sleep(500)
+      await shot('09-stop-set')
+      await step('back to the session', 'screen=', 15_000, sim.mark())
     }
 
     if (runs('quiet')) {
@@ -102,7 +106,7 @@ async function main() {
       await sim.input('down')
       await step('swipe to the calm position', 'position=demo:ETH', 10_000, from)
       await step('quiet page after 15 s', 'screen=quiet ', 30_000, from)
-      await shot('09-quiet')
+      await shot('10-quiet')
     }
   } else {
     await sleep(1500)

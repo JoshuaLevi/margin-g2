@@ -101,7 +101,8 @@ function spotDetail(p: PositionView, ageText: string): string {
   }
   const covered = p.risk.quantity ?? p.size
   const stop = covered + 1e-12 >= p.size ? `Stop ${formatPrice(p.risk.price)}` : `Stop ${formatPrice(p.risk.price)} on ${formatQty(covered)} of ${p.sizeText}`
-  const cost = p.risk.amount === null || p.risk.amount === undefined ? null : `-${formatAmount(p.risk.amount)}`
+  // Whole units from 10 up: cents next to thousands read badly on the lens.
+  const cost = p.risk.amount === null || p.risk.amount === undefined ? null : `-${p.risk.amount >= 10 ? formatQty(Math.round(p.risk.amount)) : formatAmount(p.risk.amount)}`
   const candidates = [
     [stop, cost && `${cost} ${p.quote} if hit`, mark, ageText],
     [stop, cost && `${cost} ${p.quote} if hit`, ageText],
@@ -241,16 +242,18 @@ export function protectionLine(r: ExecResult): { text: string; brightness: Brigh
 /** The example phrases use the real price, so "stop at" is always a sensible number. */
 export function examples(p: PositionView | null): string {
   if (!p) return '"stop at <price>" · "take profit at <price>"'
+  // Spot with a stop on every coin: a take profit would be refused, so suggest what works.
+  if (p.marginMode === 'spot' && p.risk.kind === 'stop' && (p.risk.quantity ?? 0) + 1e-12 >= p.size) return `"stop at ${formatPrice(nicePrice(p.markPrice * 0.99))}" · "close 25%"`
   const long = p.side === 'long'
   const stop = formatPrice(nicePrice(p.markPrice * (long ? 0.98 : 1.02)))
   const target = formatPrice(nicePrice(p.markPrice * (long ? 1.03 : 0.97)))
   return `"stop at ${stop}" · "take profit at ${target}"`
 }
 
-/** What DEMO "hears": a stop just under the price first, then close half. */
+/** What DEMO "hears": close half first (the stop moves to the rest), then a tighter stop. */
 export function demoScript(p: PositionView | null, attempt: number): string {
-  if (!p || attempt % 2 === 1) return 'close half'
-  // 1 % away: still on the right side of the price after a few seconds of drift, inside liquidation.
+  if (!p || attempt % 2 === 0) return 'close half'
+  // 1 % away: still on the right side of the price after a few seconds of sway.
   const price = nicePrice(p.markPrice * (p.side === 'long' ? 0.99 : 1.01))
   return `stop at ${formatPrice(price)}`
 }
@@ -302,7 +305,7 @@ export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec
       const r = m.result
       const frame = CELEBRATION[Math.min(CELEBRATION.length - 1, Math.floor((now - m.startedAt) / FRAME_MS))]!
       const title = r.kind === 'filled' ? 'Filled' : 'Set'
-      const l1 = r.kind === 'filled' ? `${r.side === 'SELL' ? 'Sold' : 'Bought'} ${formatQty(r.quantity)} ${r.symbol} at ${formatPrice(r.avgPrice, true)}` : `${r.what === 'stop' ? 'Stop' : 'Take profit'} at ${formatPrice(r.stopPrice)}, ${formatQty(r.quantity)} ${r.symbol}`
+      const l1 = r.kind === 'filled' ? `${r.side === 'SELL' ? 'Sold' : 'Bought'} ${formatQty(r.quantity)} ${r.symbol} at ${formatPrice(r.avgPrice)}` : `${r.what === 'stop' ? 'Stop' : 'Take profit'} at ${formatPrice(r.stopPrice)}, ${formatQty(r.quantity)} ${r.symbol}`
       const l2 = r.kind === 'filled' ? `${r.venueLabel} · ~${formatAmount(r.notional)} ${r.quote}` : `${r.venueLabel} · reduce-only`
       const kept = protectionLine(r)
       const x = FRAME.x + FRAME.size + 16

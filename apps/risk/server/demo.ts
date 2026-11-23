@@ -1,102 +1,40 @@
-// DEMO mode (?demo=1): two made-up positions so the whole flow runs in the simulator without
-// keys. The BTC long drifts towards its liquidation price and crosses the 2 % alert after about
-// 20 s; the ETH short stays calm and is read-only, like Hyperliquid. Orders never leave the
-// server: they change the made-up position in the store. Everything is labelled DEMO.
+// DEMO mode (?demo=1): the whole flow in the simulator without keys, clearly labelled DEMO.
+// - BTC runs the real spot path: the same spot venue, planner and session P&L as the live spot
+//   testnet, against the in-memory testnet in demo-exchange.ts. Its stop comes within the 2 %
+//   alert after about 20 s.
+// - ETH is a made-up read-only short with a liquidation price, like a Hyperliquid position.
+// Orders never leave the server: they change the in-memory testnet in the store.
 import type { Store } from '@headsup/server/store'
-import { riskLine } from '../shared/risk'
 import { formatQty } from '../shared/format'
-import type { ExecResult } from '../shared/types'
-import type { PlanAction, Venue, VenuePosition, VenueSnapshot } from './venues'
+import { riskLine } from '../shared/risk'
+import { createBinanceClient } from './binance/client'
+import { SPOT_TESTNET_REST } from './binance/guard'
+import { createSpotVenue } from './binance/spot'
+import { createDemoExchange, DEMO_PAIR, resetDemoExchange } from './demo-exchange'
+import type { Venue, VenuePosition, VenueSnapshot } from './venues'
 
-export interface DemoState {
-  readonly startedAt: number
-  readonly btcSize: number
-  readonly btcStop: number | null
-  readonly btcTarget: number | null
-}
+export { demoBtcPrice, DRIFT_S } from './demo-exchange'
 
-const BTC = { entry: 62_000, liq: 59_100, leverage: 20, start: 61_850, floor: 60_150, size: 0.15 }
 const ETH = { entry: 3_000, liq: 3_280, leverage: 10, size: 4 }
-/** Seconds the BTC price takes to slide from the start to the alert zone. */
-export const DRIFT_S = 25
 const CANDLE_S = 10
 const CANDLES = 30
-
-const smooth = (x: number): number => x * x * (3 - 2 * x)
-
-// Slow waves only: the 10 s demo candles would turn fast wiggles into a zigzag.
-/** The made-up BTC mark, t seconds into the session. */
-export function demoBtcPrice(t: number): number {
-  // Before the session the price was sliding gently from higher up.
-  const before = t < 0 ? -t * 2.5 : 0
-  const slide = BTC.start - (BTC.start - BTC.floor) * smooth(Math.min(1, Math.max(0, t / DRIFT_S)))
-  const settle = t > DRIFT_S ? 230 * Math.sin((t - DRIFT_S) / 6) : 0
-  return before + slide + settle + 25 * Math.sin(t / 3.5)
-}
+/** The in-memory testnet checks no signature; these only satisfy the client's shape. */
+const DEMO_KEYS = { apiKey: 'demo-not-a-key', apiSecret: 'demo-not-a-secret' }
 
 export function demoEthPrice(t: number): number {
   return 2_960 + 18 * Math.sin(t / 14) + 5 * Math.sin(t / 5)
 }
 
-function candles(price: (t: number) => number, t: number, prefix: string): { key: string; closes: number[] } {
-  const last = Math.floor(t / CANDLE_S)
-  const closes = Array.from({ length: CANDLES }, (_, i) => price((last - CANDLES + 1 + i) * CANDLE_S))
-  return { key: `spark-demo-${prefix}-${last}`, closes }
+export async function resetDemo(store: Store, deviceId: string, now: number): Promise<void> {
+  await resetDemoExchange(store, deviceId, now)
 }
 
-const KEY = (deviceId: string) => `demo:${deviceId}`
-
-export async function resetDemo(store: Store, deviceId: string, now: number): Promise<DemoState> {
-  const state: DemoState = { startedAt: now, btcSize: BTC.size, btcStop: null, btcTarget: null }
-  await store.set(KEY(deviceId), state)
-  return state
-}
-
-async function load(store: Store, deviceId: string, now: number): Promise<DemoState> {
-  return (await store.get<DemoState>(KEY(deviceId))) ?? resetDemo(store, deviceId, now)
-}
-
-function btcPosition(state: DemoState, now: number): VenuePosition {
-  const t = (now - state.startedAt) / 1000
-  const mark = demoBtcPrice(t)
-  const margin = (BTC.entry * state.btcSize) / BTC.leverage
-  const pnl = (mark - BTC.entry) * state.btcSize
-  const protective = [
-    ...(state.btcStop ? [{ orderId: 1, kind: 'stop' as const, stopPrice: state.btcStop, quantity: state.btcSize }] : []),
-    ...(state.btcTarget ? [{ orderId: 2, kind: 'takeProfit' as const, stopPrice: state.btcTarget, quantity: state.btcSize }] : []),
-  ]
-  return {
-    id: 'demo:BTC',
-    venue: 'demo',
-    venueLabel: 'Binance DEMO',
-    badge: 'DEMO',
-    writable: true,
-    symbol: 'BTC',
-    quote: 'USDT',
-    side: 'long',
-    size: state.btcSize,
-    sizeText: formatQty(state.btcSize),
-    entryPrice: BTC.entry,
-    markPrice: mark,
-    pnl,
-    pnlPct: margin > 0 ? pnl / margin : null,
-    leverage: BTC.leverage,
-    marginMode: 'isolated',
-    marginUsed: margin,
-    risk: riskLine('liq', 'long', mark, BTC.liq, state.btcSize),
-    stopPrice: state.btcStop,
-    takeProfitPrice: state.btcTarget,
-    spark: candles(demoBtcPrice, t, 'btc'),
-    // Like the futures testnet: one-way mode, conditional orders lock nothing.
-    trading: { pair: 'BTCUSDT', step: '0.001', minQty: 0.001, minNotional: 0, tick: '0.1', free: state.btcSize, protective, locksUnits: false, positionSide: 'BOTH' },
-  }
-}
-
-function ethPosition(state: DemoState, now: number): VenuePosition {
-  const t = (now - state.startedAt) / 1000
+function ethPosition(startedAt: number, now: number): VenuePosition {
+  const t = (now - startedAt) / 1000
   const mark = demoEthPrice(t)
   const margin = (ETH.entry * ETH.size) / ETH.leverage
   const pnl = (ETH.entry - mark) * ETH.size
+  const last = Math.floor(t / CANDLE_S)
   return {
     id: 'demo:ETH',
     venue: 'demo',
@@ -118,33 +56,23 @@ function ethPosition(state: DemoState, now: number): VenuePosition {
     risk: riskLine('liq', 'short', mark, ETH.liq, ETH.size),
     stopPrice: null,
     takeProfitPrice: null,
-    spark: candles(demoEthPrice, t, 'eth'),
+    spark: { key: `spark-demo-eth-${last}`, closes: Array.from({ length: CANDLES }, (_, i) => demoEthPrice((last - CANDLES + 1 + i) * CANDLE_S)) },
     trading: null,
   }
 }
 
 export function createDemoVenue(store: Store, deviceId: string, now: () => number): Venue {
+  const exchange = createDemoExchange(store, deviceId, now)
+  const client = createBinanceClient({ keys: DEMO_KEYS, base: SPOT_TESTNET_REST, timePath: '/api/v3/time', fetch: exchange.fetch, now })
+  const spot = createSpotVenue({ client, symbols: [DEMO_PAIR], now, as: { id: 'demo', label: 'Binance spot DEMO', badge: 'DEMO' } })
+
   async function snapshot(): Promise<VenueSnapshot> {
-    const state = await load(store, deviceId, now())
-    const positions = [...(state.btcSize > 0 ? [btcPosition(state, now())] : []), ethPosition(state, now())]
-    return { positions, status: { venue: 'demo', label: 'DEMO', configured: true, ok: true, message: 'Made-up positions, nothing is real' } }
+    const btc = await spot.snapshot()
+    const state = await store.get<{ startedAt?: number }>(`demo:${deviceId}`)
+    const positions = [...btc.positions, ethPosition(state?.startedAt ?? now(), now())]
+    const failed = btc.status.ok ? null : btc.status.message
+    return { positions, status: { venue: 'demo', label: 'DEMO', configured: true, ok: btc.status.ok, message: failed ?? 'Made-up positions, nothing is real' } }
   }
 
-  async function execute(action: PlanAction): Promise<ExecResult> {
-    const state = await load(store, deviceId, now())
-    if (action.pair !== 'BTCUSDT' || action.side !== 'SELL') throw new Error('Refused: the DEMO venue only reduces the BTC long')
-    const qty = Number(action.quantity)
-    if (action.kind === 'market') {
-      const price = demoBtcPrice((now() - state.startedAt) / 1000)
-      const left = Math.max(0, Math.round((state.btcSize - qty) * 1000) / 1000)
-      await store.set(KEY(deviceId), { ...state, btcSize: left, ...(left === 0 ? { btcStop: null, btcTarget: null } : {}) })
-      return { kind: 'filled', side: 'SELL', quantity: action.quantity, symbol: 'BTC', avgPrice: Math.round(price * 10) / 10, notional: qty * price, quote: 'USDT', venueLabel: 'Binance DEMO', protection: [] }
-    }
-    const stopPrice = Number(action.stopPrice)
-    // Like futures: a new stop replaces the stop, a new take profit replaces the take profit.
-    await store.set(KEY(deviceId), action.kind === 'stop' ? { ...state, btcStop: stopPrice } : { ...state, btcTarget: stopPrice })
-    return { kind: 'set', what: action.kind, stopPrice, quantity: action.quantity, symbol: 'BTC', venueLabel: 'Binance DEMO' }
-  }
-
-  return { id: 'demo', label: 'DEMO', writable: true, snapshot, execute }
+  return { id: 'demo', label: 'DEMO', writable: true, snapshot, execute: spot.execute }
 }

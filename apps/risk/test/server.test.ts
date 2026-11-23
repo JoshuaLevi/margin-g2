@@ -72,7 +72,7 @@ describe('DEMO: the real spot path on an in-memory testnet, without keys', () =>
     // The session keeps what the sold half did: same price, same session P&L.
     expect(after.pnl!).toBeCloseTo(later.pnl!, 0)
     const { actions } = await s.get<{ actions: Array<{ result: string; source: string }> }>('/api/me/actions')
-    expect(actions[0]).toMatchObject({ source: 'alert', result: expect.stringMatching(/^filled 0.07500000 BTC at .*; stop 60000 set again on 0.07500$/) })
+    expect(actions[0]).toMatchObject({ source: 'alert', result: expect.stringMatching(/^filled 0.075 BTC at 6\d,\d{3}; stop 60,000 set again on 0.075$/) })
     // Nothing left the server in DEMO mode.
     expect(s.http.calls).toHaveLength(0)
   })
@@ -213,7 +213,28 @@ describe('real path: Binance spot testnet (the default) and Hyperliquid (ENABLE_
     const writes = s.http.calls.filter((c) => c.method !== 'GET' && c.url.host === 'testnet.binance.vision')
     expect(writes.map((c) => `${c.method} ${c.url.searchParams.get('type') ?? c.url.searchParams.get('orderId')} ${c.url.searchParams.get('quantity') ?? ''}`.trim())).toEqual(['DELETE 4242', 'POST MARKET 0.25000', 'POST STOP_LOSS 0.25000'])
     const { actions } = await s.get<{ actions: Array<{ result: string }> }>('/api/me/actions')
-    expect(actions[0]!.result).toMatch(/^filled 0.25000 BTC at .*; stop 57000 set again on 0.25000$/)
+    expect(actions[0]!.result).toBe('filled 0.25 BTC at 60,000; stop 57,000 set again on 0.25')
+  })
+
+  it('the actions log reads like the lens: whole prices from 1,000 up, quantities without trailing zeros', async () => {
+    // The live capture's numbers: one fill at 1,740.90 for 0.2977 averages to 1740.8999999999999 in floats.
+    const routes = {
+      'GET testnet.binance.vision/api/v3/account': () => ({ canTrade: true, balances: [{ asset: 'ETH', free: '0.00000000', locked: '0.59550000' }, { asset: 'USDT', free: '10000.00000000', locked: '0.00000000' }] }),
+      'GET testnet.binance.vision/api/v3/ticker/price': () => [{ symbol: 'BTCUSDT', price: '60000.00000000' }, { symbol: 'ETHUSDT', price: '1741.00000000' }],
+      'GET testnet.binance.vision/api/v3/openOrders': (c: { url: URL }) => (c.url.searchParams.get('symbol') === 'ETHUSDT' ? [{ symbol: 'ETHUSDT', orderId: 11893246, side: 'SELL', type: 'STOP_LOSS', stopPrice: '1660.00000000', origQty: '0.59550000', executedQty: '0.00000000', status: 'NEW' }] : []),
+      'POST testnet.binance.vision/api/v3/order': (c: { url: URL }) =>
+        c.url.searchParams.get('type') === 'MARKET'
+          ? { symbol: 'ETHUSDT', orderId: 11893332, status: 'FILLED', executedQty: '0.29770000', cummulativeQuoteQty: '518.26593000', fills: [{ price: '1740.90000000', qty: '0.29770000', commission: '0', commissionAsset: 'USDT' }] }
+          : { symbol: 'ETHUSDT', orderId: 11893333, status: 'NEW' },
+    } as unknown as Record<string, never>
+    const s = await setup({ env, routes })
+    const plan = await s.post<Interpretation>('/api/me/plan', { positionId: 'binance:ETHUSDT', intent: { kind: 'close', fraction: 0.5 } })
+    if (plan.kind !== 'plan') throw new Error(plan.kind)
+    await s.post('/api/me/orders', { planId: plan.plan.id })
+    const stop = await s.post<Interpretation>('/api/me/command', { positionId: 'binance:ETHUSDT', text: 'stop at 1662.5' })
+    if (stop.kind === 'plan') await s.post('/api/me/orders', { planId: stop.plan.id })
+    const { actions } = await s.get<{ actions: Array<{ result: string }> }>('/api/me/actions')
+    expect(actions.map((a) => a.result)).toEqual(['set at 1,663', 'filled 0.2977 ETH at 1,741; stop 1,660 set again on 0.2978'])
   })
 
   it('no answer from Binance and no way to look the order up: 504, and the card never says "Not placed"', async () => {

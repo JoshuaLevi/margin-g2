@@ -9,6 +9,7 @@ import { createPairing, randomToken } from '@headsup/server/pairing'
 import type { Store } from '@headsup/server/store'
 import { APP_NAME } from '../shared/brand'
 import { describeIntent, validIntent, type Parsed } from '../shared/commands'
+import { formatGlancePrice, formatQty } from '../shared/format'
 import type { ExecResult, Interpretation, PositionView, PositionsResponse, ProtectionResult, SetupStatus, SourceStatus } from '../shared/types'
 import { BinanceError, createBinanceClient, defaultFetch, type BinanceKeys, type HttpFetch } from './binance/client'
 import { createFuturesVenue } from './binance/futures'
@@ -47,7 +48,13 @@ const TRANSCRIBE_HINT = 'Short trading commands such as "close half", "close all
 
 /** "; stop 57000 set again on 0.25" for the actions log, so the phone page shows what protects the rest. */
 export function protectionLog(protection: readonly ProtectionResult[]): string {
-  return protection.map((p) => `; ${p.kind === 'stop' ? 'stop' : 'take profit'} ${p.stopPrice} ${p.ok ? `set again on ${p.quantity}` : 'NOT set again'}`).join('')
+  return protection.map((p) => `; ${p.kind === 'stop' ? 'stop' : 'take profit'} ${formatGlancePrice(p.stopPrice)} ${p.ok ? `set again on ${formatQty(p.quantity)}` : 'NOT set again'}`).join('')
+}
+
+/** The actions log line for an order, in the lens's number style (the phone page shows it as is). */
+export function resultLog(result: ExecResult): string {
+  if (result.kind === 'set') return `set at ${formatGlancePrice(result.stopPrice)}`
+  return `filled ${formatQty(result.quantity)} ${result.symbol} at ${formatGlancePrice(result.avgPrice)}${protectionLog(result.protection)}`
 }
 
 export function parseSymbols(raw: string | undefined): string[] {
@@ -355,7 +362,7 @@ export function createApp(deps: ServerDeps) {
         return jsonError(c, 409, problem)
       }
       const result: ExecResult = await venue.execute(plan.action)
-      await log(result.kind === 'filled' ? `filled ${result.quantity} ${result.symbol} at ${result.avgPrice}${protectionLog(result.protection)}` : `set at ${result.stopPrice}`)
+      await log(resultLog(result))
       return c.json({ ok: true, result })
     } catch (error: unknown) {
       const message = error instanceof NotTestnetError || error instanceof BinanceError || error instanceof Error ? error.message : 'Order failed'

@@ -5,7 +5,7 @@ import { CELEBRATION } from '@headsup/core/glasses/frames'
 import { captureLayer, image, line } from '@headsup/core/screens/layout'
 import type { Brightness, ContainerSpec, MenuItemSpec, ScreenSpec, TextSpec } from '@headsup/core/screens/spec'
 import { APP_NAME } from '../../shared/brand'
-import { formatAge, formatAmount, formatMoney, formatPct, formatPnl, formatPrice, formatQty, formatSignedMoney, nicePrice } from '../../shared/format'
+import { formatAge, formatAmount, formatGlancePrice, formatMoney, formatPct, formatPnl, formatPrice, formatQty, formatSignedMoney, nicePrice } from '../../shared/format'
 import { meterGlyphs } from '../../shared/risk'
 import type { ExecResult, PositionView } from '../../shared/types'
 import { MENU, pageOf, positionsOf, selected, STALE_MS, type Page, type State } from '../session/machine'
@@ -73,7 +73,7 @@ function pnlText(p: PositionView): string {
 }
 
 /** A price at a glance: whole from 1,000 up, so a decimal point never sits next to a thousands comma. */
-const glance = (price: number): string => formatPrice(Math.abs(price) >= 1_000 ? Math.round(price) : price)
+const glance = formatGlancePrice
 
 /** Spot: the cost basis from your own fills and P&L against it. Elsewhere: the mark price. */
 function priceText(p: PositionView): string {

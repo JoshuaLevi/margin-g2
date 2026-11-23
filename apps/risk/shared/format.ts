@@ -21,6 +21,15 @@ export function formatPrice(price: number, precise = false): string {
   return Number(price.toPrecision(4)).toString()
 }
 
+/**
+ * A price at a glance, on the lens and in the actions log: whole from 1,000 up (1,741), so a
+ * decimal point never sits next to a thousands comma (the lens font draws "." like ","). The
+ * exchange keeps the exact price; this is only how it reads.
+ */
+export function formatGlancePrice(price: number): string {
+  return formatPrice(Math.abs(price) >= 1_000 ? Math.round(price) : price)
+}
+
 /** A round price for spoken examples: 59,127 -> 59,100; 1,649.3 -> 1,650; 2.4513 -> 2.45. */
 export function nicePrice(price: number): number {
   const abs = Math.abs(price)

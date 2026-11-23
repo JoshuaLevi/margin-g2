@@ -146,6 +146,15 @@ Keys stay on the server, in environment variables; the glasses and the phone pag
 - **DEMO stops never fire**, and DEMO's prices are made up.
 - **Not in this submission:** a read-only Hyperliquid venue exists in the code behind a flag (`ENABLE_HYPERLIQUID`, off by default).
 
+## Path to product
+
+Margin trades on the Binance spot testnet only, with virtual money. The way from here to real traders:
+
+- **Wedge: active traders who already set stops.** They trade in sessions, trim positions and move stops. Margin shows the money between the price and their stop, and keeps that stop on what is left when they trim, with a spoken command and one tap.
+- **Distribution: an exchange partnership and the Even Hub.** The exchange keeps execution, custody and compliance; Margin is the glance-and-confirm surface on the glasses, listed on the Even Hub.
+- **Safety: per-user keys that can only trade.** Each trader connects a key of their own with withdrawals off, encrypted at rest and revocable. The confirm rules stay as they are: the destination on the card, a tap to confirm, the size cap.
+- **Then futures, with the liquidation price as the meter.** The USD-M futures venue is already in the code, tested against answers in Binance's official shapes; it waits for a market where Binance serves the trader.
+
 ## Feature requests (up to five)
 
 For Even Realities:

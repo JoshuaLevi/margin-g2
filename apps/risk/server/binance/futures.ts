@@ -3,7 +3,7 @@
 // some countries (the Netherlands among them); there the spot venue is the path. Endpoints (developers.binance.com, USD-M
 // futures; response shapes from Binance's connector @binance/derivatives-trading-usds-futures):
 //   GET    /fapi/v1/exchangeInfo     public, cached 1 h   LOT_SIZE, MARKET_LOT_SIZE, PRICE_FILTER
-//   GET    /fapi/v1/klines           public, cached 15 s  sparkline
+//   GET    /fapi/v1/klines           public, cached 15 s  candles for the chart (5 m)
 //   GET    /fapi/v3/positionRisk     signed               positions, mark, liquidation, PnL, margin
 //   GET    /fapi/v1/symbolConfig     signed, cached 60 s  leverage and margin type (not in v3)
 //   GET    /fapi/v1/openAlgoOrders   signed               your stop and take profit
@@ -18,7 +18,7 @@ import { riskLine } from '../../shared/risk'
 import type { ExecResult } from '../../shared/types'
 import type { CancelledOrder, PlanAction, ProtectiveOrder, Venue, VenuePosition, VenueSnapshot } from '../venues'
 import { BinanceError, UNKNOWN_ORDER, type BinanceClient } from './client'
-import { putBackSentence, SPARK_CANDLES, sparkFromKlines, ttlCache } from './numbers'
+import { candlesFromKlines, CHART_INTERVAL, CHART_LIMIT, putBackSentence, ttlCache } from './numbers'
 
 export const FUTURES_LABEL = 'Binance TESTNET'
 const RULES_TTL_MS = 60 * 60_000
@@ -103,7 +103,7 @@ function nearest(orders: readonly ProtectiveOrder[], kind: ProtectiveOrder['kind
   return pickHigh ? Math.max(...prices) : Math.min(...prices)
 }
 
-export function toFuturesPosition(p: RawPosition, r: FuturesRules | undefined, config: SymbolConfig | undefined, algos: readonly RawAlgo[], spark: VenuePosition['spark']): VenuePosition | null {
+export function toFuturesPosition(p: RawPosition, r: FuturesRules | undefined, config: SymbolConfig | undefined, algos: readonly RawAlgo[], chart: VenuePosition['chart']): VenuePosition | null {
   const amt = Number(p.positionAmt)
   if (!p.symbol || !Number.isFinite(amt) || amt === 0) return null
   const positionSide = (p.positionSide === 'LONG' || p.positionSide === 'SHORT' ? p.positionSide : 'BOTH') as 'BOTH' | 'LONG' | 'SHORT'
@@ -139,7 +139,7 @@ export function toFuturesPosition(p: RawPosition, r: FuturesRules | undefined, c
     risk: riskLine('liq', side, mark, liq, size),
     stopPrice: nearest(protective, 'stop', side === 'long'),
     takeProfitPrice: nearest(protective, 'takeProfit', side === 'long'),
-    spark,
+    chart,
     // Reduce-only orders are exempt from Binance's own minimum here; Binance still checks it.
     trading: r ? { pair: p.symbol, step: r.step, minQty: r.minQty, minNotional: 0, tick: r.tick, free: size, protective, locksUnits: false, positionSide } : null,
   }
@@ -160,7 +160,7 @@ export function createFuturesVenue(options: FuturesVenueOptions): Venue {
   const getRules = () => rulesCache.get('all', async () => parseFuturesRules(await client.publicGet('/fapi/v1/exchangeInfo')))
   const getConfigs = () =>
     configCache.get('all', async () => new Map((await client.signed<SymbolConfig[]>('GET', '/fapi/v1/symbolConfig')).filter((c) => c.symbol).map((c) => [c.symbol!, c])))
-  const getKlines = (symbol: string) => klinesCache.get(symbol, () => client.publicGet<unknown[]>('/fapi/v1/klines', { symbol, interval: '1m', limit: SPARK_CANDLES + 1 }))
+  const getKlines = (symbol: string) => klinesCache.get(symbol, () => client.publicGet<unknown[]>('/fapi/v1/klines', { symbol, interval: CHART_INTERVAL, limit: CHART_LIMIT }))
 
   async function snapshot(): Promise<VenueSnapshot> {
     try {
@@ -175,7 +175,7 @@ export function createFuturesVenue(options: FuturesVenueOptions): Venue {
         await Promise.all(
           open.map(async (p) => {
             const candles = await getKlines(p.symbol!).catch(() => [] as unknown[])
-            return toFuturesPosition(p, rules.get(p.symbol!), configs.get(p.symbol!), algos, sparkFromKlines(candles, now(), `binance-${p.symbol}`))
+            return toFuturesPosition(p, rules.get(p.symbol!), configs.get(p.symbol!), algos, candlesFromKlines(candles, now(), `binance-${p.symbol}`))
           }),
         )
       )

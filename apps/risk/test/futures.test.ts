@@ -46,7 +46,10 @@ describe('futures venue snapshot', () => {
     expect(btc!.risk.kind).toBe('liq')
     expect(btc!.risk.distance).toBeCloseTo((61_000 - 59_100) / 61_000)
     expect(btc!.trading).toMatchObject({ pair: 'BTCUSDT', step: '0.0001', locksUnits: false, positionSide: 'BOTH', minNotional: 0 })
-    expect(btc!.spark?.closes).toHaveLength(30)
+    expect(btc!.chart?.candles).toHaveLength(20)
+    expect(btc!.chart?.candles[0]).toEqual({ open: expect.any(Number), high: expect.any(Number), low: expect.any(Number), close: expect.any(Number) })
+    const kl = http.calls.find((c) => c.url.pathname === '/fapi/v1/klines')!
+    expect([kl.url.searchParams.get('interval'), kl.url.searchParams.get('limit')]).toEqual(['5m', '21'])
     expect(eth).toMatchObject({ side: 'short', size: 4, leverage: 10, marginMode: 'isolated', marginUsed: 680, stopPrice: null })
     expect(eth!.risk.distance).toBeCloseTo((1_850.5 - 1_650) / 1_650)
     // Every call went to the futures testnet, signed calls with the key header.

@@ -55,7 +55,8 @@ describe('hyperliquid, read-only', () => {
   it('adds a sparkline keyed on the last finished candle', async () => {
     const venue = createHyperliquidVenue({ address: HL_ADDRESS, fetch: fakeHttp(hlRoutes()).fetch, now: () => NOW })
     const snap = await venue.snapshot()
-    expect(snap.positions[0]!.spark?.closes).toHaveLength(30)
-    expect(snap.positions[0]!.spark?.key).toMatch(/^spark-hl-BTC-\d+$/)
+    expect(snap.positions[0]!.chart?.candles).toHaveLength(20)
+    expect(snap.positions[0]!.chart?.candles.at(-1)).toEqual({ open: 131, high: 133, low: 130, close: 132 })
+    expect(snap.positions[0]!.chart?.key).toMatch(/^candles-hl-BTC-\d+$/)
   })
 })

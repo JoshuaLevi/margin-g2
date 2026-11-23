@@ -7,12 +7,18 @@ import type { Brightness, ContainerSpec, MenuItemSpec, ScreenSpec, TextSpec } fr
 import { APP_NAME } from '../../shared/brand'
 import { formatAge, formatAmount, formatGlancePrice, formatMoney, formatPct, formatPnl, formatPrice, formatQty, formatSignedMoney, nicePrice } from '../../shared/format'
 import { meterGlyphs } from '../../shared/risk'
-import type { ExecResult, PositionView } from '../../shared/types'
+import type { ExecResult, PlanView, PositionView } from '../../shared/types'
+import { BLANK_CHART, CHART, chartFor, type LensChart } from './chart'
 import { MENU, pageOf, positionsOf, selected, STALE_MS, type Page, type State } from '../session/machine'
 import { alignRight, fits, trimTo } from './fit'
 
-export const SPARK = { x: 328, y: 44, width: 248, height: 84 } as const
-export const BLANK_SPARK = 'spark-none'
+export { BLANK_CHART, CHART } from './chart'
+/** The left column beside the chart: hero, price and meter. */
+export const HALF = 280
+/** Meter cells that fit the left column with "STOP " and the percent: 6 of 20 px, 10 % in all. */
+export const LENS_METER_CELLS = 6
+/** The alert's one number gets a frame; a frame changes the layout, so the alert is a rebuild (no blinking). */
+export const ALERT_BORDER = { width: 3, color: 15, radius: 6 } as const
 export const FRAME = { x: 24, y: 72, size: 144 } as const
 /** Next's quiet corner: top right, wide enough for a short label ("PnL +3,139", "LIQ 4.2%"). */
 export const CORNER = { x: 400, width: 176 } as const
@@ -63,7 +69,6 @@ function firstFit(candidates: readonly string[], width: number): string {
   return candidates.find((c) => fits(c, width)) ?? candidates[candidates.length - 1]!
 }
 
-const HALF = 320
 
 function pnlText(p: PositionView): string {
   if (p.pnl === null) return 'PnL not known yet'
@@ -89,15 +94,20 @@ const distanceText = (distance: number): string => (distance >= FAR ? `>${FAR * 
 
 function meterText(p: PositionView): string {
   if (p.risk.kind === 'none' || p.risk.distance === null) {
-    if (p.marginMode === 'spot') return `No stop set · say "stop at ${formatPrice(nicePrice(p.markPrice * 0.97))}"`
+    if (p.marginMode === 'spot') {
+      const at = formatPrice(nicePrice(p.markPrice * 0.97))
+      return firstFit([`No stop set · say "stop at ${at}"`, `No stop: "stop at ${at}"`, 'No stop set'], HALF)
+    }
     return 'No liquidation price'
   }
-  return `${lineWord(p)} ${meterGlyphs(p.risk.distance)} ${distanceText(p.risk.distance)}`
+  return `${lineWord(p)} ${meterGlyphs(p.risk.distance, LENS_METER_CELLS)} ${distanceText(p.risk.distance)}`
 }
 
 /** Spot: what the stop covers and what it costs from here if it fires; without a stop, the value. */
 function spotDetail(p: PositionView, ageText: string): string {
-  const mark = p.entryPrice !== null ? `Mark ${glance(p.markPrice)}` : null
+  // With a known entry the price line shows it, so the mark goes here. Without one the price line
+  // shows the mark, and this line says the entry is unknown (the column beside the chart is too narrow).
+  const mark = p.entryPrice !== null ? `Mark ${glance(p.markPrice)}` : 'entry unknown'
   if (p.risk.kind !== 'stop' || p.risk.price === null) {
     const value = `Value ${formatAmount(p.size * p.markPrice)} ${p.quote}`
     return firstFit([[value, mark, ageText], [value, ageText]].map((parts) => parts.filter(Boolean).join(' · ')), 576)
@@ -152,14 +162,17 @@ function sessionPage(s: State, p: PositionView, alert: boolean, now: number): Sc
   const hero = alert ? `${lineWord(p)} ${formatPct(distance)} AWAY` : pnlText(p)
   // In an alert the distance takes the hero line and the P&L moves down to the second line.
   const price = alert ? pnlText(p) : priceText(p)
+  const heroSpec = text(2, 'hero', 44, hero, stale ? 3 : 4, HALF)
   return page(
     alert ? 'alert' : 'session',
     [
       text(1, 'head', 0, headOf(s, p, alert), alert ? 3 : 2),
-      text(2, 'hero', 44, hero, stale ? 3 : 4, 320),
-      image(3, 'spark', SPARK.x, SPARK.y, SPARK.width, SPARK.height, p.spark?.key ?? BLANK_SPARK),
-      text(4, 'price', 88, price, alert ? 3 : 2, 320),
-      text(5, 'meter', 132, meterText(p), alert ? 2 : 3),
+      // Framed: 44 px tall with 4 px padding, so the 27 px line still fits inside the 3 px frame
+      // (at 40 px the text overflows and the firmware draws a scroll bar in the frame).
+      alert ? { ...heroSpec, height: 44, padding: 4, border: ALERT_BORDER } : heroSpec,
+      image(3, 'chart', CHART.x, CHART.y, CHART.width, CHART.height, chartFor(p, { kind: 'session' })?.key ?? BLANK_CHART),
+      text(4, 'price', 88, price, alert ? 3 : 2, HALF),
+      text(5, 'meter', 132, meterText(p), alert ? 2 : 3, HALF),
       text(6, 'detail', 176, detailText(s, p, now), stale ? 3 : 2),
       text(7, 'hint', 248, hintText(s, p, alert), alert ? 3 : 1),
     ],
@@ -262,6 +275,63 @@ export function demoScript(p: PositionView | null, attempt: number): string {
   return `stop at ${formatPrice(price)}`
 }
 
+const lowerFirst = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1)
+
+/** The card for a new stop: the question left of the chart (old stop DIM, new stop LIT), Yes / No under it. */
+function stopCardPage(s: State, kind: 'confirm' | 'sending', plan: PlanView, choice: string, secs: number): ScreenSpec | null {
+  const p = positionsOf(s).find((x) => x.id === plan.positionId)
+  const chart = p && plan.kind === 'stop' ? chartFor(p, { kind: 'stop', plan }) : null
+  if (!p || !chart || plan.level === null) return null
+  const pct = `${formatPct(Math.abs(plan.level - p.markPrice) / p.markPrice)} ${plan.level < p.markPrice ? 'below' : 'above'}`
+  const note = plan.note ? lowerFirst(plan.note) : null
+  const line = firstFit([note ? `${pct} · reduce-only · ${note}` : `Stop-market sell · reduce-only · ${pct}`, note ? `${pct} · ${note}` : `reduce-only · ${pct}`, plan.note ?? pct], 576)
+  return page(kind === 'sending' ? 'confirm-sending' : 'confirm', [
+    text(1, 'dest', 0, `-> ${plan.venueLabel} · cap ${formatMoney(plan.capUsd)} ${plan.quote}`, 2),
+    text(2, 'q', 44, plan.question, 4, HALF, 0, 80),
+    image(3, 'chart', CHART.x, CHART.y, CHART.width, CHART.height, chart.key),
+    text(4, 'choice', 132, choice, 4, HALF),
+    text(5, 'note', 176, line, 2),
+    text(6, 'hint', 248, kind === 'sending' ? ' ' : `Swipe: choose · Tap: confirm · ${secs} s`, 1),
+  ])
+}
+
+/** Filled with the chart: the fill price as a LIT tick, the stop that stays LIT. */
+function filledPage(s: State, r: Extract<ExecResult, { kind: 'filled' }>, tag: string): ScreenSpec | null {
+  const p = positionsOf(s).find((x) => x.symbol === r.symbol && x.writable) ?? null
+  const chart = p ? chartFor(p, { kind: 'filled', result: r }) : null
+  if (!chart) return null
+  const kept = protectionLine(r)
+  return page('done', [
+    text(1, 'title', 0, 'Filled', 4),
+    text(2, 'l1', 44, `${r.side === 'SELL' ? 'Sold' : 'Bought'} ${formatQty(r.quantity)} ${r.symbol}`, 3, HALF),
+    text(3, 'l2', 88, firstFit([`at ${glance(r.avgPrice)} · ~${formatAmount(r.notional)} ${r.quote}`, `at ${glance(r.avgPrice)}`], HALF), 3, HALF),
+    text(4, 'venue', 132, r.venueLabel, 2, HALF),
+    image(5, 'chart', CHART.x, CHART.y, CHART.width, CHART.height, chart.key),
+    ...(kept ? [text(6, 'l3', 176, kept.text, kept.brightness)] : []),
+    text(kept ? 7 : 6, 'hint', 248, `Tap: back${tag}`, 1),
+  ])
+}
+
+/** The chart the current page shows, so the controller can register its image before rendering. */
+export function pageChart(s: State, now: number): LensChart | null {
+  const m = s.mode
+  const which = pageOf(s, now)
+  if (which === 'session' || which === 'alert') {
+    const p = selected(s)
+    return p ? chartFor(p, { kind: 'session' }) : null
+  }
+  if ((m.kind === 'confirm' || m.kind === 'sending') && m.plan.kind === 'stop') {
+    const p = positionsOf(s).find((x) => x.id === m.plan.positionId)
+    return p ? chartFor(p, { kind: 'stop', plan: m.plan }) : null
+  }
+  if (m.kind === 'done' && m.result.kind === 'filled') {
+    const r = m.result
+    const p = positionsOf(s).find((x) => x.symbol === r.symbol && x.writable)
+    return p ? chartFor(p, { kind: 'filled', result: r }) : null
+  }
+  return null
+}
+
 export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec {
   const which: Page = pageOf(s, now)
   const m = s.mode
@@ -295,6 +365,8 @@ export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec
       if (!plan) return statusPage(s, 'empty', now)
       const secs = Math.max(0, Math.ceil((plan.expiresAt - now) / 1000))
       const choice = m.kind === 'sending' ? `Sending to ${plan.venueLabel}...` : m.kind === 'confirm' && m.choice === 'yes' ? '> Yes          No' : '   Yes        > No'
+      const stopCard = stopCardPage(s, m.kind === 'sending' ? 'sending' : 'confirm', plan, choice, secs)
+      if (stopCard) return stopCard
       return page(m.kind === 'sending' ? 'confirm-sending' : 'confirm', [
         text(1, 'dest', 0, `-> ${plan.venueLabel} · cap ${formatMoney(plan.capUsd)} ${plan.quote}`, 2),
         text(2, 'q', 40, plan.question, 4, 576, 0, 80),
@@ -307,6 +379,8 @@ export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec
     case 'done': {
       if (m.kind !== 'done') return statusPage(s, 'empty', now)
       const r = m.result
+      const filled = r.kind === 'filled' ? filledPage(s, r, tag) : null
+      if (filled) return filled
       const frame = CELEBRATION[Math.min(CELEBRATION.length - 1, Math.floor((now - m.startedAt) / FRAME_MS))]!
       const title = r.kind === 'filled' ? 'Filled' : 'Set'
       const l1 = r.kind === 'filled' ? `${r.side === 'SELL' ? 'Sold' : 'Bought'} ${formatQty(r.quantity)} ${r.symbol} at ${glance(r.avgPrice)}` : `${r.what === 'stop' ? 'Stop' : 'Take profit'} at ${glance(r.stopPrice)}, ${formatQty(r.quantity)} ${r.symbol}`

@@ -121,9 +121,11 @@ function klines(state: DemoExchangeState, pair: Pair, now: number, limit: number
   const last = Math.floor(t / CANDLE_S)
   return Array.from({ length: limit }, (_, i) => {
     const n = last - limit + 1 + i
-    const open = state.startedAt + n * CANDLE_S * 1000
-    const close = fixed(pair.price((n + 1) * CANDLE_S))
-    return [open, close, close, close, close, '1.00000000', open + CANDLE_S * 1000 - 1, '0', 1, '0', '0', '0']
+    const openTime = state.startedAt + n * CANDLE_S * 1000
+    // Sampled every second inside the candle: a real open, high, low and close.
+    const prices = Array.from({ length: CANDLE_S + 1 }, (_, k) => pair.price(n * CANDLE_S + k))
+    const [o, c] = [prices[0]!, prices[prices.length - 1]!]
+    return [openTime, fixed(o), fixed(Math.max(...prices)), fixed(Math.min(...prices)), fixed(c), '1.00000000', openTime + CANDLE_S * 1000 - 1, '0', 1, '0', '0', '0']
   })
 }
 

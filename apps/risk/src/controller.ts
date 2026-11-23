@@ -11,8 +11,8 @@ import { createRaster } from '@headsup/core/glasses/raster'
 import type { ExecResult, Interpretation, PositionsResponse } from '../shared/types'
 import { ApiError, type Api } from './api'
 import { withDemo } from './config'
-import { BLANK_SPARK, buildScreen, demoScript, FRAME_MS, SPARK } from './lens/screens'
-import { drawSpark } from './lens/spark'
+import { BLANK_CHART, CHART, drawChart } from './lens/chart'
+import { buildScreen, demoScript, FRAME_MS, pageChart } from './lens/screens'
 import * as machine from './session/machine'
 import { createRecorder, MIN_PCM_BYTES } from './session/voice'
 
@@ -54,7 +54,7 @@ export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> 
   let polling = false
   let pollTimerSet = false
   const recorder = createRecorder(deps.mic)
-  deps.images.register(BLANK_SPARK, () => createRaster(SPARK.width, SPARK.height))
+  deps.images.register(BLANK_CHART, () => createRaster(CHART.width, CHART.height))
 
   function set(next: machine.State): void {
     state = next
@@ -75,13 +75,10 @@ export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> 
     return api
   }
 
-  function registerSparks(data: PositionsResponse): void {
-    for (const p of data.positions) {
-      if (!p.spark || deps.images.has(p.spark.key)) continue
-      const { closes } = p.spark
-      const level = p.risk.price
-      deps.images.register(p.spark.key, () => drawSpark(SPARK.width, SPARK.height, closes, level))
-    }
+  /** The chart on the page about to be drawn; registered once per key, drawn when the renderer asks. */
+  function registerChart(now: number): void {
+    const chart = pageChart(state, now)
+    if (chart && !deps.images.has(chart.key)) deps.images.register(chart.key, () => drawChart(chart.chart))
   }
 
   async function poll(): Promise<void> {
@@ -89,7 +86,6 @@ export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> 
     polling = true
     try {
       const data = await (await ensureApi()).get<PositionsResponse>(withDemo('/api/me/positions', demo))
-      registerSparks(data)
       step(machine.onData(state, data, deps.now()))
     } catch (error: unknown) {
       if (state.error === null) log.warn(`positions failed: ${message(error)}`)
@@ -239,7 +235,10 @@ export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> 
 
   return {
     state: () => state,
-    screen: (now) => buildScreen(state, now, voiceAttempt),
+    screen: (now) => {
+      registerChart(now)
+      return buildScreen(state, now, voiceAttempt)
+    },
     onGesture(gesture: Gesture, now: number) {
       step(machine.onGesture(state, gesture, now))
     },

@@ -8,7 +8,7 @@ function spotBtc(over: Partial<VenuePosition> = {}): VenuePosition {
   return {
     id: 'binance:BTCUSDT', venue: 'binance', venueLabel: 'Binance TESTNET', badge: 'TESTNET', writable: true, symbol: 'BTC', quote: 'USDT', side: 'long',
     size: 0.5, sizeText: '0.5', entryPrice: 59_200, markPrice: 60_000, pnl: 400, pnlPct: 0.0135, leverage: null, marginMode: 'spot', marginUsed: null,
-    risk: { kind: 'stop', price: 57_000, distance: 0.05 }, stopPrice: 57_000, takeProfitPrice: null, spark: null,
+    risk: { kind: 'stop', price: 57_000, distance: 0.05 }, stopPrice: 57_000, takeProfitPrice: null, chart: null,
     trading: { pair: 'BTCUSDT', step: '0.00001000', minQty: 0.00001, minNotional: 5, tick: '0.01000000', free: 0.4, protective: [{ orderId: 4242, kind: 'stop', stopPrice: 57_000, quantity: 0.1 }], locksUnits: true, positionSide: null },
     ...over,
   }

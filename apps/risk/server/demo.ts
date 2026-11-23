@@ -16,7 +16,7 @@ export { demoBtcPrice, demoEthPrice, DRIFT_S } from './demo-exchange'
 
 const ETH = { entry: 3_000, liq: 3_280, leverage: 10, size: 4 }
 const CANDLE_S = 10
-const CANDLES = 30
+const CANDLES = 20
 /** The in-memory testnet checks no signature; these only satisfy the client's shape. */
 const DEMO_KEYS = { apiKey: 'demo-not-a-key', apiSecret: 'demo-not-a-secret' }
 
@@ -56,7 +56,14 @@ function hlStandIn(startedAt: number, now: number): VenuePosition {
     risk: riskLine('liq', 'short', mark, ETH.liq, ETH.size),
     stopPrice: null,
     takeProfitPrice: null,
-    spark: { key: `spark-demo-hl-eth-${last}`, closes: Array.from({ length: CANDLES }, (_, i) => demoHlEthPrice((last - CANDLES + 1 + i) * CANDLE_S)) },
+    chart: {
+      key: `candles-demo-hl-eth-${last}`,
+      candles: Array.from({ length: CANDLES }, (_, i) => {
+        const n = last - CANDLES + 1 + i
+        const prices = Array.from({ length: CANDLE_S + 1 }, (_, k) => demoHlEthPrice(n * CANDLE_S + k))
+        return { open: prices[0]!, high: Math.max(...prices), low: Math.min(...prices), close: prices[prices.length - 1]! }
+      }),
+    },
     trading: null,
   }
 }

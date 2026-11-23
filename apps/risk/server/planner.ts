@@ -246,7 +246,7 @@ export function planFor(input: PlanInput): PlanOutcome {
     clientOrderId: `margin-${input.id}`,
   }
   const expiresAt = input.now + PLAN_TTL_MS
-  const view: PlanView = { id: input.id, positionId: p.id, kind, venueLabel: p.venueLabel, badge: p.badge, question: draft.question, detail: draft.detail, note: draft.note, capUsd, quote: p.quote, expiresAt: input.now + CONFIRM_MS }
+  const view: PlanView = { id: input.id, positionId: p.id, kind, venueLabel: p.venueLabel, badge: p.badge, question: draft.question, detail: draft.detail, note: draft.note, capUsd, quote: p.quote, level: draft.stopPrice === null ? null : Number(draft.stopPrice), expiresAt: input.now + CONFIRM_MS }
   return {
     kind: 'plan',
     plan: { id: input.id, deviceId: input.deviceId, positionId: p.id, venue: p.venue, intent, action, notional, view, createdAt: input.now, expiresAt, source: input.source, heard: input.heard },

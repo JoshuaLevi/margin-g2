@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBinanceClient } from '../server/binance/client'
 import { SPOT_TESTNET_REST } from '../server/binance/guard'
-import { floorToStep, roundToTick, sparkFromKlines, stepDecimals } from '../server/binance/numbers'
+import { candlesFromKlines, floorToStep, roundToTick, stepDecimals } from '../server/binance/numbers'
 import { averageEntry, createSpotVenue, parseRules } from '../server/binance/spot'
 import type { PlanAction } from '../server/venues'
 import { exchangeInfo, klines, NOW, spotRoutes } from './fixtures'
@@ -46,12 +46,17 @@ describe('exchange rules and rounding', () => {
     expect(averageEntry([], 'BTC', 1)).toBeNull()
   })
 
-  it('keys the sparkline on the newest finished candle only', () => {
+  it('takes the 20 newest closed candles with open, high, low and close, keyed on the newest one', () => {
     const rows = klines(100)
-    const a = sparkFromKlines(rows, NOW, 'b')!
-    expect(a.closes).toHaveLength(30)
-    expect(sparkFromKlines(rows, NOW + 1_000, 'b')!.key).toBe(a.key)
-    expect(sparkFromKlines([...rows, [NOW, '1', '1', '1', '1', '1', NOW + 59_999]], NOW + 61_000, 'b')!.key).not.toBe(a.key)
+    const a = candlesFromKlines(rows, NOW, 'b')!
+    expect(a.candles).toHaveLength(20)
+    expect(a.candles.at(-1)).toEqual({ open: 395, high: 410, low: 390, close: 400 })
+    expect(candlesFromKlines(rows, NOW + 1_000, 'b')!.key).toBe(a.key)
+    // A candle that is still open is left out; once it closes, the key moves on.
+    const open = [NOW, '1', '1', '1', '1', '1', NOW + 59_999]
+    expect(candlesFromKlines([...rows, open], NOW + 1_000, 'b')!.key).toBe(a.key)
+    expect(candlesFromKlines([...rows, open], NOW + 61_000, 'b')!.key).not.toBe(a.key)
+    expect(candlesFromKlines([[1, 'x', '1', '1', '1', '1', 2], [3, '1', '1', '1', '1', '1', 4]], NOW, 'b')).toBeNull()
   })
 })
 
@@ -72,7 +77,7 @@ describe('spot venue snapshot', () => {
     ])
     expect(btc!.trading).toMatchObject({ pair: 'BTCUSDT', free: 0.4, locksUnits: true, protective: [{ orderId: 4242, kind: 'stop', stopPrice: 57_000, quantity: 0.1 }] })
     expect(btc).toMatchObject({ stopPrice: 57_000, takeProfitPrice: null })
-    expect(btc!.spark?.closes).toHaveLength(30)
+    expect(btc!.chart?.candles).toHaveLength(20)
     expect(eth).toMatchObject({ id: 'binance:ETHUSDT', size: 2, entryPrice: null, pnl: null, risk: { kind: 'none' } })
   })
 

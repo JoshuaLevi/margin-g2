@@ -15,10 +15,18 @@ export interface RiskLine {
   readonly amount?: number | null
 }
 
-export interface Sparkline {
-  /** Changes only when a new candle closes, so the image redraws once per candle. */
+export interface CandleBar {
+  readonly open: number
+  readonly high: number
+  readonly low: number
+  readonly close: number
+}
+
+/** The newest closed candles (20 of 5 minutes on the exchanges). */
+export interface CandleSeries {
+  /** Changes only when a new candle closes, so the chart redraws once per candle. */
   readonly key: string
-  readonly closes: readonly number[]
+  readonly candles: readonly CandleBar[]
 }
 
 export interface PositionView {
@@ -54,7 +62,7 @@ export interface PositionView {
   /** Your open stop and take profit, when the venue reports them (Binance, DEMO). */
   readonly stopPrice: number | null
   readonly takeProfitPrice: number | null
-  readonly spark: Sparkline | null
+  readonly chart: CandleSeries | null
 }
 
 export interface SourceStatus {
@@ -108,6 +116,8 @@ export interface PlanView {
   readonly note: string | null
   /** The size cap this plan was checked against, shown on the card. */
   readonly capUsd: number
+  /** The new stop or take-profit price, for the chart on the card; null for a close. */
+  readonly level: number | null
   readonly quote: string
   readonly expiresAt: number
 }

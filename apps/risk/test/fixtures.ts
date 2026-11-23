@@ -43,8 +43,8 @@ export const btcTrades = [
 export function klines(base: number, count = 31): unknown[] {
   return Array.from({ length: count }, (_, i) => {
     const open = NOW - (count - i) * 60_000
-    const close = (base + i * 10).toFixed(8)
-    return [open, close, close, close, close, '1.0', open + 59_999, '0', 1, '0', '0', '0']
+    const close = base + i * 10
+    return [open, (close - 5).toFixed(8), (close + 10).toFixed(8), (close - 10).toFixed(8), close.toFixed(8), '1.0', open + 59_999, '0', 1, '0', '0', '0']
   })
 }
 
@@ -102,7 +102,7 @@ export const clearinghouse = {
 export function hlCandles(coin: string): unknown[] {
   return Array.from({ length: 33 }, (_, i) => {
     const t = NOW - (33 - i) * 60_000
-    return { t, T: t + 59_999, s: coin, i: '1m', o: '1', c: String(100 + i), h: '1', l: '1', v: '1', n: 1 }
+    return { t, T: t + 59_999, s: coin, i: '5m', o: String(99 + i), c: String(100 + i), h: String(101 + i), l: String(98 + i), v: '1', n: 1 }
   })
 }
 

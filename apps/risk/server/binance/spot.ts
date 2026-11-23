@@ -5,7 +5,7 @@
 // Endpoints (developers.binance.com, spot testnet):
 //   GET  /api/v3/exchangeInfo   public, cached 1 h      LOT_SIZE, PRICE_FILTER, NOTIONAL
 //   GET  /api/v3/ticker/price   public                  mark price
-//   GET  /api/v3/klines         public, cached 15 s     sparkline
+//   GET  /api/v3/klines         public, cached 15 s     candles for the chart (5 m)
 //   GET  /api/v3/account        signed                  balances
 //   GET  /api/v3/openOrders     signed                  your stop and take-profit orders
 //   GET  /api/v3/myTrades       signed, cached 60 s     average entry price
@@ -17,7 +17,7 @@ import { distanceTo, movePct, NO_RISK_LINE } from '../../shared/risk'
 import type { ExecResult, ProtectionResult } from '../../shared/types'
 import { formatQty } from '../../shared/format'
 import { BinanceError, UNKNOWN_ORDER, type BinanceClient } from './client'
-import { putBackSentence, SPARK_CANDLES, sparkFromKlines, ttlCache } from './numbers'
+import { candlesFromKlines, CHART_INTERVAL, CHART_LIMIT, putBackSentence, ttlCache } from './numbers'
 import type { CancelledOrder, Fill, PlanAction, ProtectiveLeg, ProtectiveOrder, Venue, VenuePosition, VenueSnapshot } from '../venues'
 
 export const LABEL = 'Binance spot TESTNET'
@@ -137,7 +137,7 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
   const tradesCache = ttlCache<Trade[]>(TRADES_TTL_MS, now)
 
   const getRules = () => rulesCache.get('all', async () => parseRules(await client.publicGet('/api/v3/exchangeInfo', { symbols: JSON.stringify(symbols) })))
-  const getKlines = (symbol: string) => klinesCache.get(symbol, () => client.publicGet<unknown[]>('/api/v3/klines', { symbol, interval: '1m', limit: SPARK_CANDLES + 1 }))
+  const getKlines = (symbol: string) => klinesCache.get(symbol, () => client.publicGet<unknown[]>('/api/v3/klines', { symbol, interval: CHART_INTERVAL, limit: CHART_LIMIT }))
   const getTrades = (symbol: string) => tradesCache.get(symbol, () => client.signed<Trade[]>('GET', '/api/v3/myTrades', { symbol, limit: 500 }))
 
   /** The holding per pair at the last snapshot: when it changed, new fills are fetched at once. */
@@ -181,7 +181,7 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
       risk: stop === null ? NO_RISK_LINE : { kind: 'stop', price: stop, distance: distanceTo('long', mark, stop), quantity: covered, amount: atStake },
       stopPrice: stop,
       takeProfitPrice: lowestTarget(protective),
-      spark: sparkFromKlines(candles, now(), `binance-${r.symbol}`),
+      chart: candlesFromKlines(candles, now(), `binance-${r.symbol}`),
       // On spot, an open stop or take profit locks the coins it would sell.
       trading: { pair: r.symbol, step: r.step, minQty: r.minQty, minNotional: r.minNotional, tick: r.tick, free, protective, locksUnits: true, positionSide: null },
       fills: history.map((t) => toFill(t, r.base, r.quote)).sort((a, b) => a.time - b.time),

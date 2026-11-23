@@ -7,13 +7,14 @@
 import { riskLine } from '../shared/risk'
 import { formatQty, shortAddress } from '../shared/format'
 import type { HttpFetch } from './binance/client'
+import type { CandleSeries } from '../shared/types'
+import { CHART_CANDLES, CHART_INTERVAL } from './binance/numbers'
 import type { Venue, VenuePosition, VenueSnapshot } from './venues'
 
 export const HL_INFO_URL = 'https://api.hyperliquid.xyz/info'
 const READ_ONLY_TYPES = new Set(['clearinghouseState', 'candleSnapshot'])
 const MAX_POSITIONS = 8
 const CANDLES_TTL_MS = 15_000
-const SPARK_CANDLES = 30
 
 export function isAddress(value: string | null | undefined): value is string {
   return typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value.trim())
@@ -36,7 +37,7 @@ type RawPosition = {
 export interface ClearinghouseSummary {
   readonly accountValue: number
   readonly marginUsed: number
-  readonly positions: ReadonlyArray<Omit<VenuePosition, 'spark'>>
+  readonly positions: ReadonlyArray<Omit<VenuePosition, 'chart'>>
 }
 
 /** clearinghouseState -> positions, closest to liquidation first. */
@@ -83,12 +84,13 @@ export function parseClearinghouse(json: unknown): ClearinghouseSummary {
   return { accountValue: Number(state.marginSummary?.accountValue ?? 0), marginUsed: Number(state.marginSummary?.totalMarginUsed ?? 0), positions }
 }
 
-type Candle = { t?: number; T?: number; c?: string }
+type Candle = { t?: number; T?: number; o?: string; h?: string; l?: string; c?: string }
 
-export function sparkFromCandles(candles: readonly Candle[], now: number, coin: string): { key: string; closes: number[] } | null {
-  const done = candles.filter((c) => typeof c.T === 'number' && c.T < now && c.c !== undefined)
+/** candleSnapshot -> the closed candles; the key is the newest one's open time. */
+export function candlesFromSnapshot(candles: readonly Candle[], now: number, coin: string): CandleSeries | null {
+  const done = candles.filter((c) => typeof c.T === 'number' && c.T < now && [c.o, c.h, c.l, c.c].every((v) => Number(v) > 0))
   if (done.length < 2) return null
-  return { key: `spark-hl-${coin}-${done[done.length - 1]!.t}`, closes: done.slice(-SPARK_CANDLES).map((c) => Number(c.c)) }
+  return { key: `candles-hl-${coin}-${done[done.length - 1]!.t}`, candles: done.slice(-CHART_CANDLES).map((c) => ({ open: Number(c.o), high: Number(c.h), low: Number(c.l), close: Number(c.c) })) }
 }
 
 export interface HyperliquidOptions {
@@ -127,7 +129,7 @@ export function createHyperliquidVenue(options: HyperliquidOptions): Venue {
     const hit = candleCache.get(coin)
     if (hit && now() - hit.at < CANDLES_TTL_MS) return hit.value
     const end = now()
-    const value = await info<Candle[]>(options.fetch, { type: 'candleSnapshot', req: { coin, interval: '1m', startTime: end - (SPARK_CANDLES + 2) * 60_000, endTime: end } }, options.timeoutMs)
+    const value = await info<Candle[]>(options.fetch, { type: 'candleSnapshot', req: { coin, interval: CHART_INTERVAL, startTime: end - (CHART_CANDLES + 2) * 5 * 60_000, endTime: end } }, options.timeoutMs)
     candleCache.set(coin, { at: now(), value: Array.isArray(value) ? value : [] })
     return candleCache.get(coin)!.value
   }
@@ -136,7 +138,7 @@ export function createHyperliquidVenue(options: HyperliquidOptions): Venue {
     try {
       const state = parseClearinghouse(await info(options.fetch, { type: 'clearinghouseState', user: address }, options.timeoutMs))
       const positions = await Promise.all(
-        state.positions.map(async (p) => ({ ...p, spark: sparkFromCandles(await candles(p.symbol).catch(() => []), now(), p.symbol) })),
+        state.positions.map(async (p) => ({ ...p, chart: candlesFromSnapshot(await candles(p.symbol).catch(() => []), now(), p.symbol) })),
       )
       return { positions, status: { venue: 'hyperliquid', label, configured: true, ok: true, message: positions.length === 0 ? 'No open positions' : null } }
     } catch (error: unknown) {

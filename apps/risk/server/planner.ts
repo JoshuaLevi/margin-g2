@@ -151,8 +151,18 @@ function closeDraft(p: VenuePosition, t: TradingInfo, fraction: number, where: s
   return { quantity, stopPrice: null, reference: p.markPrice, question, detail, note: coverNote(p, left, stops, []), cancel, restore: [] }
 }
 
+/**
+ * A spoken stop or take profit further than this share of the price is asked again, never put on
+ * a card: "stop at 166" with ETH near 1,740 is a misheard 1,660, and a card with Yes preselected
+ * would replace the real stop with one that never fires.
+ */
+export const MAX_LEVEL_DISTANCE = 0.5
+
 function levelDraft(p: VenuePosition, t: TradingInfo, intent: Extract<Intent, { kind: 'stop' | 'takeProfit' }>, where: string, verb: string): LevelDraft {
   const price = Number(roundToTick(intent.price, t.tick))
+  if (!(Math.abs(price - p.markPrice) <= p.markPrice * MAX_LEVEL_DISTANCE)) {
+    return { kind: 'ask', message: `Heard ${formatPrice(price)}, far from the price (${formatPrice(p.markPrice)}). Say it again?` }
+  }
   const isStop = intent.kind === 'stop'
   // A long's stop sits below the price and its target above; a short is the mirror image.
   const below = (isStop && p.side === 'long') || (!isStop && p.side === 'short')

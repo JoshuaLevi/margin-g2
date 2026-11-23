@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONFIRM_MS, planFor, recheck, type PlanInput } from '../server/planner'
+import { CONFIRM_MS, MAX_LEVEL_DISTANCE, planFor, recheck, type PlanInput } from '../server/planner'
 import type { VenuePosition } from '../server/venues'
 
 const NOW = 1_000_000
@@ -173,3 +173,27 @@ describe('planner: what stays open stays protected (spot)', () => {
   })
 })
 
+
+describe('planner: a spoken level an order of magnitude off is asked again, never a card', () => {
+  // ETH near 1,740 on spot: a stop at 1,650 holds 0.3, the other 0.2 is free.
+  const eth = (): VenuePosition =>
+    spotBtc({
+      id: 'binance:ETHUSDT', symbol: 'ETH', size: 0.5, sizeText: '0.5', entryPrice: 1_725, markPrice: 1_740, pnl: 7.5,
+      risk: { kind: 'stop', price: 1_650, distance: 90 / 1_740 }, stopPrice: 1_650,
+      trading: { ...spotBtc().trading!, pair: 'ETHUSDT', step: '0.00010000', minQty: 0.0001, free: 0.2, protective: [{ orderId: 7, kind: 'stop', stopPrice: 1_650, quantity: 0.3 }] },
+    })
+  const at = (kind: 'stop' | 'takeProfit', price: number) => planFor(input({ intent: { kind, price }, position: eth(), heard: `${kind} at ${price}` }))
+
+  it('"stop at 166" with ETH near 1,740 asks again and makes no plan; "stop at 1660" makes the card', () => {
+    expect(at('stop', 166)).toEqual({ kind: 'ask', message: 'Heard 166, far from the price (1,740). Say it again?' })
+    expect(plan(at('stop', 1_660)).view.question).toBe('Stop at 1,660 for 0.5 ETH on TESTNET?')
+  })
+
+  it('the limit is 50 % from the price, below and above', () => {
+    expect(MAX_LEVEL_DISTANCE).toBe(0.5)
+    expect(at('stop', 1_740 * 0.51).kind).toBe('plan')
+    expect(at('stop', 1_740 * 0.49).kind).toBe('ask')
+    expect(at('takeProfit', 1_740 * 1.49).kind).toBe('plan')
+    expect(at('takeProfit', 1_740 * 1.51)).toMatchObject({ kind: 'ask', message: expect.stringMatching(/^Heard 2,627\.4, far from the price/) })
+  })
+})

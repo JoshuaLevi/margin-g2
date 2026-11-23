@@ -139,7 +139,8 @@ function detailText(s: State, p: PositionView, now: number): string {
 
 function hintText(s: State, p: PositionView, alert: boolean): string {
   const many = positionsOf(s).length > 1
-  if (alert) return p.writable ? 'Tap: close half (suggested) · Hold: menu' : `Suggested: reduce it on ${p.venueLabel.replace(' DEMO', '')}`
+  // The tap's action, never advice: no "suggested" next to a one-tap sell.
+  if (alert) return p.writable ? 'Tap: close half · Hold: menu' : 'Read-only in Margin · Hold: menu'
   if (!p.writable) return `Read-only${many ? ' · Swipe: next' : ''} · Hold: menu`
   return `Tap: speak${many ? ' · Swipe: next' : ''} · Hold: menu`
 }

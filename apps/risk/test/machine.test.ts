@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parseCommand } from '../shared/commands'
 import * as m from '../src/session/machine'
 import { hlShort, planView, position, response, T0, withData } from './lens-helpers'
 
@@ -70,7 +71,7 @@ describe('session machine', () => {
 
   it('confirm: swipe moves the choice, Yes executes, No cancels and says nothing was sent', () => {
     const confirm = m.onInterpretation({ ...withData([position()]), mode: { kind: 'thinking', heard: null, positionId: 'demo:BTC', startedAt: T0 } }, { kind: 'plan', heard: null, plan: planView() }, T0)
-    const [no] = m.onGesture(confirm, down, T0 + 500)
+    const [no] = m.onGesture(confirm, down, T0 + 800)
     expect(no.mode).toMatchObject({ kind: 'confirm', choice: 'no' })
     const [cancelled, cancelEffects] = m.onGesture(no, tap, T0 + 900)
     expect(cancelled.mode).toMatchObject({ kind: 'notice', title: 'Cancelled', message: 'Nothing was sent.' })
@@ -91,8 +92,39 @@ describe('session machine', () => {
     expect(unknown.mode).toMatchObject({ kind: 'notice', title: 'No answer', message: 'The order may have gone through. Check the phone page before you try again.' })
   })
 
+  it('a confirm card is armed only 700 ms after it appears: an earlier tap or swipe does nothing', () => {
+    const shown = T0 + 5_000
+    const confirm = m.onInterpretation({ ...withData([position()]), mode: { kind: 'thinking', heard: null, positionId: 'demo:BTC', startedAt: T0 } }, { kind: 'plan', heard: 'close half', plan: planView() }, shown)
+    expect(m.ARM_MS).toBe(700)
+    // A tap meant for "thinking" that lands just after the card appears is not a Yes.
+    for (const at of [shown, shown + 300, shown + 699]) {
+      const [same, effects] = m.onGesture(confirm, tap, at)
+      expect(same.mode, `tap at +${at - shown} ms`).toMatchObject({ kind: 'confirm', choice: 'yes' })
+      expect(effects).toEqual([])
+      expect(m.onGesture(confirm, down, at)[0].mode).toMatchObject({ kind: 'confirm', choice: 'yes' })
+    }
+    const [sending, effects] = m.onGesture(confirm, tap, shown + 700)
+    expect(sending.mode.kind).toBe('sending')
+    expect(effects).toEqual([{ type: 'execute', planId: 'p1' }])
+  })
+
+  it('voice never confirms: nothing but a tap takes a card to sending', () => {
+    const confirm = m.onInterpretation({ ...withData([position()]), mode: { kind: 'thinking', heard: null, positionId: 'demo:BTC', startedAt: T0 } }, { kind: 'plan', heard: 'close half', plan: planView() }, T0)
+    const later = T0 + 5_000
+    // A second transcript ("yes", or another plan) arriving while the card is up changes nothing.
+    expect(m.onInterpretation(confirm, { kind: 'plan', heard: 'yes', plan: planView({ id: 'p2' }) }, later)).toBe(confirm)
+    expect(m.onInterpretation(confirm, { kind: 'ask', heard: 'yes', message: 'Say it again?' }, later)).toBe(confirm)
+    expect(m.onHeard(confirm, 'yes', later)).toBe(confirm)
+    expect(m.onVoiceError(confirm, 'mic', later)).toBe(confirm)
+    expect(m.onTick(confirm, later)).toEqual([confirm, []])
+    // The words "yes" or "confirm" are not a command either.
+    expect(parseCommand('yes', ['BTC']).ok).toBe(false)
+    expect(parseCommand('confirm', ['BTC']).ok).toBe(false)
+    expect(parseCommand('yes do it', ['BTC']).ok).toBe(false)
+  })
+
   it('an unanswered card expires after 20 s and is cancelled on the server', () => {
-    const confirm = { ...withData([position()]), mode: { kind: 'confirm' as const, plan: planView(), choice: 'yes' as const } }
+    const confirm = { ...withData([position()]), mode: { kind: 'confirm' as const, plan: planView(), choice: 'yes' as const, shownAt: T0 } }
     const [expired, effects] = m.onTick(confirm, T0 + 20_000)
     expect(expired.mode).toMatchObject({ kind: 'notice', title: 'Not confirmed' })
     expect(effects).toEqual([{ type: 'cancelPlan', planId: 'p1', reason: 'timeout' }])

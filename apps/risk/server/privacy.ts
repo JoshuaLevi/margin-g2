@@ -32,9 +32,9 @@ const SAFETY: ReadonlyArray<readonly [string, string]> = [
   ['Testnet only, in code', 'Every Binance request is checked against an allowlist of testnet hosts, and the main Binance hosts are refused by name. No setting can point Margin at real money.'],
   ['Only reduces', 'On spot Margin only sells what you hold and never buys. A partial close sets your stop again on what is left, and an order that fails after a stop was lifted puts the stop back. On futures: reduce-only closes and closePosition stops.'],
   ['Size cap', 'Every order is checked against your cap when the card is made and again just before it is sent.'],
-  ['A confirm card with the destination', 'Every write shows where it goes (venue, TESTNET, your cap) and what will happen in plain words. Nothing is sent without Yes on the lens. A card is used once and expires after 30 seconds; a double tap, or two servers, cannot send it twice.'],
+  ['A confirm card with the destination', 'Every write shows where it goes (venue, TESTNET, your cap) and what will happen in plain words. Nothing is sent without a tap on Yes: your voice never confirms, and a tap in the first 0.7 seconds after the card appears does not count. The card counts down 20 seconds on the lens and the server keeps its plan for 30; it is used once, so a double tap, or two servers, cannot send it twice.'],
   ['Access code', 'A device must type the access code of the deployment before Margin shows a position or sends anything.'],
-  ['Not financial advice', 'The suggestion on an alert ("close half") is a fixed rule, not a prediction. Margin never tells you what to buy or sell.'],
+  ['Not financial advice', 'On an alert a tap prepares close half: a fixed rule, not a prediction. Margin never tells you what to buy or sell.'],
   ['A session, not a pager', 'Even Hub apps run in the foreground only: Margin watches your position while it is open on the glasses, and cannot warn you when it is closed.'],
 ]
 

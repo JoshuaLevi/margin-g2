@@ -27,7 +27,7 @@ function everyPage(): Array<[string, m.State, number]> {
   const session = withData([position(), hlShort(), spotEth()], {}, true)
   const alert = withData([alertBtc(), hlShort()], {}, true)
   const thinking = { ...session, mode: { kind: 'thinking' as const, heard: 'stop at 60,000', positionId: 'demo:BTC', startedAt: T0 } }
-  const confirm = { ...session, mode: { kind: 'confirm' as const, plan: planView({ question: 'Take profit at 64,000 for 0.15 BTC on TESTNET?', note: 'Replaces your stop at 57,000 and take profit at 66,000' }), choice: 'yes' as const } }
+  const confirm = { ...session, mode: { kind: 'confirm' as const, plan: planView({ question: 'Take profit at 64,000 for 0.15 BTC on TESTNET?', note: 'Replaces your stop at 57,000 and take profit at 66,000' }), choice: 'yes' as const, shownAt: T0 } }
   const filled = { ...session, mode: { kind: 'done' as const, result: { kind: 'filled' as const, side: 'SELL' as const, quantity: '0.075', symbol: 'BTC', avgPrice: 60_180.25, notional: 4_513.5, quote: 'USDT', venueLabel: 'Binance DEMO', protection: [] }, startedAt: T0 } }
   const set = { ...session, mode: { kind: 'done' as const, result: { kind: 'set' as const, what: 'stop' as const, stopPrice: 59_900, quantity: '0.15', symbol: 'BTC', venueLabel: 'Binance TESTNET' }, startedAt: T0 } }
   const notice = { ...session, mode: { kind: 'notice' as const, title: 'Not possible', message: '15,000 USDT is over your cap of 10,000. Change the cap on the phone page.', heard: 'close everything right now please', retry: false, until: T0 + 5_000 } }
@@ -79,10 +79,12 @@ describe('lens pages', () => {
     expect(alert.name).toBe('alert')
     expect(content(alert, 'hero')).toBe('LIQ 1.8% AWAY')
     expect(texts(alert).filter((t) => t.brightness === 4).map((t) => t.name)).toEqual(['hero'])
-    expect(content(alert, 'hint')).toBe('Tap: close half (suggested) · Hold: menu')
+    // The tap's action, not advice: no "suggested" next to a one-tap sell.
+    expect(content(alert, 'hint')).toBe('Tap: close half · Hold: menu')
     expect(planUpdate(session, alert).kind).toBe('upgrade')
     const ro = buildScreen(withData([hlShort({ risk: { kind: 'liq', price: 3_000, distance: 0.0135 } })]), T0)
-    expect(content(ro, 'hint')).toMatch(/^Suggested: reduce it on Hyperliquid/)
+    expect(content(ro, 'hint')).toBe('Read-only in Margin · Hold: menu')
+    for (const spec of [alert, ro]) expect(texts(spec).map((t) => t.content).join(' ')).not.toMatch(/suggest/i)
   })
 
   it('futures: liquidation is the meter, the stop sits next to it in the detail line', () => {
@@ -148,7 +150,7 @@ describe('lens pages', () => {
   })
 
   it('confirm card: destination and cap first, the question in plain words, Yes / No', () => {
-    const state = { ...withData([position()]), mode: { kind: 'confirm' as const, plan: planView(), choice: 'yes' as const } }
+    const state = { ...withData([position()]), mode: { kind: 'confirm' as const, plan: planView(), choice: 'yes' as const, shownAt: T0 } }
     const spec = buildScreen(state, T0 + 6_000)
     expect(content(spec, 'dest')).toBe('-> Binance DEMO · cap 10,000 USDT')
     expect(content(spec, 'q')).toBe('Close 0.075 BTC long on DEMO?')
@@ -194,7 +196,7 @@ describe('lens pages', () => {
 
   it('confirm notes about what stays protected fit on one line', () => {
     for (const note of ['0.25 BTC left · stop 57,000 covers it', '0.12345 BTC left · stop 157,000 covers 0.1', 'TP 64,000 ends · stop 57,000 covers the rest', 'Covers 0.2 of 0.5: other orders hold the rest', '0.00005 BTC left · too small for a stop', 'Your stop keeps the other 0.1 BTC']) {
-      const state = { ...withData([position()]), mode: { kind: 'confirm' as const, plan: planView({ note }), choice: 'yes' as const } }
+      const state = { ...withData([position()]), mode: { kind: 'confirm' as const, plan: planView({ note }), choice: 'yes' as const, shownAt: T0 } }
       expect(content(buildScreen(state, T0 + 1_000), 'note'), note).toBe(note)
     }
   })

@@ -83,7 +83,8 @@ describe('controller', () => {
     await h.advance(2_500)
     expect(h.calls.find((c) => c.path === '/api/me/command?demo=1')).toMatchObject({ body: { positionId: 'demo:BTC', text: 'close half' } })
     expect(app.screen(h.now()).name).toBe('confirm')
-    await h.advance(500)
+    // The card is armed 700 ms after it appears.
+    await h.advance(800)
     app.onGesture({ type: 'tap' }, h.now())
     await h.flush()
     // DEMO orders carry demo=1, so a device without the access code can still fill on the made-up venue.

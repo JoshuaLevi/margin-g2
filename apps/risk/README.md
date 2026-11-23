@@ -37,7 +37,7 @@ You are in a trading session with one position open. Your phone is in your pocke
 The quoted lens texts below are from the live run above.
 
 1. **Glance.** The lens shows the position large: P&L since this session started, your entry from your own fills (or "entry unknown" when your fills do not explain the holding), a meter of the distance to your stop, and what that stop would cost from here (`Stop 1,660 · -49 USDT if hit`). After 15 seconds without input only one small corner value stays.
-2. **Alert.** When the price comes within your alert threshold of your stop (2 % by default, set on the phone page), the lens turns into one number, `STOP 4.7% AWAY` (with the threshold at 5 %), and one suggested action: close half.
+2. **Alert.** When the price comes within your alert threshold of your stop (2 % by default, set on the phone page), the lens turns into one number, `STOP 4.7% AWAY` (with the threshold at 5 %), and one action under a tap: close half.
 3. **Say it.** Tap and say "close half", "close all", "close 25 percent", "stop at 1660" or "take profit at 1850". The server transcribes it and a rule parser reads it; anything unclear asks again.
 4. **Confirm.** A card says where the order goes and what happens, Trust Wallet style: `-> Binance spot TESTNET · cap 10,000 USDT`, `Close 0.2977 ETH long on TESTNET?`, `0.2978 ETH left · stop 1,660 covers it`, `> Yes   No`.
 5. **Done.** Yes sends a reduce-only order and the lens shows `Filled`, `Sold 0.2977 ETH at 1,741`, and `Stop 1,660 kept on 0.2978 ETH`.
@@ -47,7 +47,7 @@ Swipe moves between the pairs you hold. The menu (tap, then hold) has Close half
 ## What sets it apart
 
 - **It writes, safely.** Real orders on the Binance spot testnet, not paper trades, each one behind a plain-language confirm card on the lens.
-- **Voice plus one tap.** You speak the action and confirm it with a tap; the card shows the destination and the size cap first.
+- **Voice plus one tap.** You speak the action and confirm it with a tap; the card shows the destination and the size cap first. Voice never confirms, only a tap.
 - **Your stop survives a partial close.** On spot a stop holds the coins it would sell, so a naive "close half" cancels it and leaves the rest unprotected. Margin lifts the stop, sells, and sets it again on exactly what is left; if the sale fails, the stop goes back first.
 - **One card, one order.** The plan behind a card is claimed atomically in the store, so a double tap, or two server instances, cannot send it twice. A lost answer from Binance is looked up by the order's client id instead of guessed.
 - **A session that means something on spot.** No liquidation on spot, so Margin shows what does exist: P&L since the session started (including what you sold), your cost basis from your own fills, and the money between the price and your stop.
@@ -127,9 +127,9 @@ sequenceDiagram
 - **Only reduces.** On spot Margin only sells what you hold and never buys; it never sells coins another open order holds. On futures, closes are `reduceOnly` (hedge mode: the closing `positionSide`) and stops are `closePosition`.
 - **Your stop stays.** A partial close sets every stop it had to lift again on what is left. A take profit never lifts a stop. When an order fails after a stop was lifted, the stop is put back before the error reaches the lens, and the lens says so.
 - **Size cap.** Every order is checked against your cap (phone page, at most `RISK_MAX_ORDER_USD`) when the card is made and again just before it is sent.
-- **Confirm card with the destination.** Nothing is written without Yes on the lens. The card names the venue, TESTNET and your cap, and says what happens in plain words. It is used once and expires after 30 seconds. If the position, its orders or the price changed so that the order no longer fits, nothing is sent.
+- **Confirm card with the destination.** Nothing is written without a tap on Yes: voice never confirms, only a tap, and a tap in the first 0.7 seconds after the card appears does not count (a tap meant for a slow "Working it out" cannot land on Yes). The card names the venue, TESTNET and your cap, and says what happens in plain words. It counts down 20 seconds on the lens; the server keeps the plan 30 seconds and uses it once. If the position, its orders or the price changed so that the order no longer fits, nothing is sent.
 - **Access code.** A device must type the deployment's access code once on the phone page before Margin shows a position, sends an order or spends voice credit. On Vercel the server refuses every device route while the code is missing.
-- **Not financial advice.** The suggestion on an alert is a fixed rule (close half near your stop), not a prediction. Margin never tells you what to buy or sell.
+- **Not financial advice.** What a tap does on an alert is a fixed rule (close half near your stop), not a prediction. Margin never tells you what to buy or sell.
 
 ## Privacy
 
@@ -139,7 +139,7 @@ Keys stay on the server, in environment variables; the glasses and the phone pag
 
 - **A session, not a pager.** Even Hub apps run in the foreground only: Margin watches your position while it is open on the glasses and cannot warn you when it is closed.
 - **Spot, so no liquidation on Binance.** The Binance futures testnet needs a Binance account, which Binance refuses from the Netherlands, where Margin was built. The spot testnet works everywhere, so it is the main path: the meter is the distance to your own stop. The futures venue (leverage and the liquidation price as the meter) is implemented and tested against recorded answers in Binance's official shapes, but has not run against a live account.
-- **Testnet money, one testnet key per server.** Everyone admitted with the access code sees and trades the same testnet account. A product for many traders needs per-user keys (trade-only, withdrawals off, encrypted at rest), which Margin does not have yet.
+- **Testnet money, one testnet key per server.** The demo deliberately runs one testnet account per server: everyone admitted with the access code sees and trades the same account. Per-user keys (trade-only, withdrawals off, encrypted at rest) are the production path; Margin does not have them yet.
 - **Gifted coins have no entry.** The testnet's starting coins were never bought, so Margin says "entry unknown" until your own fills explain the holding. P&L since the session started always works.
 - **Simulator first.** Margin runs in the official Even Hub simulator; it has not yet been tested on G2 hardware or with the R1 ring. The microphone path is unit-tested, and the simulator feeds the Mac's microphone.
 - **On spot a stop and a take profit cannot hold the same coins** (Binance would need an OCO order list). Margin keeps the stop.

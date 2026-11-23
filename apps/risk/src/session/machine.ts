@@ -12,6 +12,11 @@ export const DONE_MS = 4_000
 export const THINK_TIMEOUT_MS = 25_000
 /** Data older than this is called stale on the lens. */
 export const STALE_MS = 15_000
+/**
+ * A confirm card is armed this long after it appears. A tap meant for "thinking" (it looked stuck)
+ * would otherwise land on Yes and send the order before the card was read.
+ */
+export const ARM_MS = 700
 
 export const MENU = { speak: 1, closeHalf: 2, closeAll: 3, next: 4, corner: 5, refresh: 6 } as const
 
@@ -19,7 +24,8 @@ export type Mode =
   | { readonly kind: 'session' }
   | { readonly kind: 'listen'; readonly startedAt: number; readonly positionId: string }
   | { readonly kind: 'thinking'; readonly heard: string | null; readonly positionId: string; readonly startedAt: number }
-  | { readonly kind: 'confirm'; readonly plan: PlanView; readonly choice: 'yes' | 'no' }
+  /** `shownAt`: taps in the first ARM_MS after a card appears do not count. */
+  | { readonly kind: 'confirm'; readonly plan: PlanView; readonly choice: 'yes' | 'no'; readonly shownAt: number }
   | { readonly kind: 'sending'; readonly plan: PlanView }
   | { readonly kind: 'done'; readonly result: ExecResult; readonly startedAt: number }
   | { readonly kind: 'notice'; readonly title: string; readonly message: string; readonly heard: string | null; readonly retry: boolean; readonly until: number }
@@ -167,6 +173,7 @@ export function onGesture(prev: State, g: Gesture, now: number): Step {
     case 'thinking':
       return g.type === 'swipe' ? [{ ...s, mode: { kind: 'session' } }, []] : [s, []]
     case 'confirm':
+      if (now - m.shownAt < ARM_MS) return [s, []]
       if (g.type === 'swipe') return [{ ...s, mode: { ...m, choice: m.choice === 'yes' ? 'no' : 'yes' } }, []]
       if (g.type !== 'tap') return [s, []]
       if (m.choice === 'yes') return [{ ...s, mode: { kind: 'sending', plan: m.plan } }, [{ type: 'execute', planId: m.plan.id }]]
@@ -204,7 +211,7 @@ export function onInterpretation(s: State, result: Interpretation, now: number):
   const heard = result.heard ?? s.mode.heard
   switch (result.kind) {
     case 'plan':
-      return { ...s, mode: { kind: 'confirm', plan: result.plan, choice: 'yes' } }
+      return { ...s, mode: { kind: 'confirm', plan: result.plan, choice: 'yes', shownAt: now } }
     case 'ask':
       return { ...s, mode: notice('Say it again?', result.message, now, { heard, retry: true, ms: 10_000 }) }
     case 'refused':

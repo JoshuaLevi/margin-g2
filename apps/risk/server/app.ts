@@ -18,6 +18,7 @@ import { createSpotVenue, DEFAULT_SYMBOLS } from './binance/spot'
 import { createDemoVenue, resetDemo } from './demo'
 import { createHyperliquidVenue, isAddress } from './hyperliquid'
 import { interpret } from './interpret'
+import { claimFromEnv, type ClaimPlan } from './plan-claim'
 import { planFor, recheck, type StoredPlan } from './planner'
 import { applySettings, capMaxFromEnv, loadSession, loadSettings, logAction, recentActions, saveSession, saveSettings, startSession } from './settings'
 import { toView, type Venue, type VenuePosition } from './venues'
@@ -33,6 +34,8 @@ export interface ServerDeps {
   /** Tests pass a fake; null means voice is off. Default: from OPENROUTER_API_KEY. */
   readonly openrouter?: OpenRouter | null
   readonly newId?: () => string
+  /** Takes a plan out of the store atomically. Default: Supabase DELETE ... RETURNING when deployed, a process lock locally. */
+  readonly claim?: ClaimPlan
 }
 
 const MAX_AUDIO_BYTES = 1_000_000
@@ -83,7 +86,7 @@ export function createApp(deps: ServerDeps) {
   const orKey = env.OPENROUTER_API_KEY?.trim()
   const ai: OpenRouter | null = deps.openrouter !== undefined ? deps.openrouter : orKey ? createOpenRouter(orKey, undefined, APP_NAME) : null
 
-  const inFlight = new Set<string>()
+  const claim = deps.claim ?? claimFromEnv(env, store)
   const gate = createAccessGate(store, env, now)
   const isDemo = (c: Context): boolean => c.req.query('demo') === '1'
   const app = new Hono<{ Variables: Vars }>()
@@ -200,6 +203,12 @@ export function createApp(deps: ServerDeps) {
     return c.json(body)
   })
 
+  /** Cards that were never answered (the app closed mid-card) do not linger in the store. */
+  async function dropExpiredPlans(deviceId: string): Promise<void> {
+    const at = now()
+    for (const { key, value } of await store.list<StoredPlan>(`plan:${deviceId}:`)) if (!(value?.expiresAt > at)) await store.delete(key)
+  }
+
   /** A reading of a command -> a confirm card, a question, or a refusal. Everything is logged. */
   async function toInterpretation(deviceId: string, demo: boolean, positionId: string, read: Parsed, source: string, heard: string | null): Promise<Interpretation> {
     const log = (result: string) => logAction(store, deviceId, { at: now(), source, text: heard ? `"${heard}"` : read.ok ? describeIntent(read.intent) : '-', result })
@@ -224,6 +233,7 @@ export function createApp(deps: ServerDeps) {
       await log(`${outcome.kind === 'ask' ? 'asked again' : 'refused'}: ${outcome.message}`)
       return { kind: outcome.kind, heard, message: outcome.message }
     }
+    await dropExpiredPlans(deviceId)
     await store.set(`plan:${deviceId}:${outcome.plan.id}`, outcome.plan)
     return { kind: 'plan', heard, plan: outcome.plan.view }
   }
@@ -281,22 +291,17 @@ export function createApp(deps: ServerDeps) {
     const deviceId = deviceOf(c)
     const body = (await c.req.json().catch(() => null)) as { planId?: unknown } | null
     if (typeof body?.planId !== 'string') return jsonError(c, 400, 'send planId')
-    const key = `plan:${deviceId}:${body.planId}`
-    // Two requests for the same plan at once: only the first gets past this line.
-    if (inFlight.has(key)) return jsonError(c, 409, 'That order is already being sent.')
-    inFlight.add(key)
-    try {
-      return await executePlan(c, deviceId, key)
-    } finally {
-      inFlight.delete(key)
-    }
+    return executePlan(c, deviceId, `plan:${deviceId}:${body.planId}`)
   })
 
   async function executePlan(c: Context<{ Variables: Vars }>, deviceId: string, key: string) {
-    const plan = await store.get<StoredPlan>(key)
-    if (!plan) return jsonError(c, 404, 'That confirm card expired. Nothing was sent.')
-    // One plan, one order: it is gone before anything is sent, so a double tap cannot repeat it.
-    await store.delete(key)
+    // A DEMO request without the access code may look, but never use up a real plan.
+    const seen = await store.get<StoredPlan>(key)
+    if (seen && seen.venue !== 'demo' && !trusted(c)) return jsonError(c, 403, ACCESS_NEEDED)
+    // One plan, one order: the plan is taken out of the store in one atomic step before anything
+    // is sent. Of two taps, or two server instances, only one gets it; the other sends nothing.
+    const plan = await claim<StoredPlan>(key)
+    if (!plan) return jsonError(c, 404, 'That confirm card expired or was already used. Nothing was sent.')
     if (plan.expiresAt < now()) return jsonError(c, 409, 'That confirm card expired. Nothing was sent.')
     if (await rateLimited(`rate:orders:${deviceId}`, ORDERS_PER_MINUTE)) return jsonError(c, 429, 'Too many orders in a minute. Nothing was sent.')
     if (plan.venue !== 'demo' && !trusted(c)) return jsonError(c, 403, ACCESS_NEEDED)

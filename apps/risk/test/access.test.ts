@@ -94,6 +94,8 @@ describe('access code (Margin)', () => {
     expect(answer.status).toBe(403)
     expect(await answer.json()).toEqual({ ok: false, error: ACCESS_NEEDED })
     expect(s.http.calls).toEqual([])
+    // It may not use the plan up either: the wearer's own Yes still finds it.
+    expect(await s.store.get(`plan:${s.deviceId}:p1`)).not.toBeNull()
   })
 
   it('the lens says the code is needed instead of "can\'t reach"', () => {

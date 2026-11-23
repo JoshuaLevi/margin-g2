@@ -86,9 +86,8 @@ describe('one card, one order', () => {
     const plan = await s.post<Interpretation>('/api/me/plan?demo=1', { positionId: 'demo:BTC', intent: { kind: 'close', fraction: 0.5 } })
     if (plan.kind !== 'plan') throw new Error(plan.kind)
     const [a, b] = await Promise.all([s.send('/api/me/orders', { planId: plan.plan.id }), s.send('/api/me/orders', { planId: plan.plan.id })])
-    // The second one is either still in flight (409) or finds the plan used up (404).
-    expect([a.status, b.status].filter((x) => x === 200)).toHaveLength(1)
-    expect([a.status, b.status].filter((x) => x === 409 || x === 404)).toHaveLength(1)
+    // The plan is claimed atomically: the second one finds it used up.
+    expect([a.status, b.status].sort()).toEqual([200, 404])
     expect((await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions[0]!.size).toBe(0.075)
   })
 })

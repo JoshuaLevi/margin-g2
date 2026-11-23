@@ -308,11 +308,12 @@ export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec
       const r = m.result
       const frame = CELEBRATION[Math.min(CELEBRATION.length - 1, Math.floor((now - m.startedAt) / FRAME_MS))]!
       const title = r.kind === 'filled' ? 'Filled' : 'Set'
-      const l1 = r.kind === 'filled' ? `${r.side === 'SELL' ? 'Sold' : 'Bought'} ${formatQty(r.quantity)} ${r.symbol} at ${formatPrice(r.avgPrice)}` : `${r.what === 'stop' ? 'Stop' : 'Take profit'} at ${formatPrice(r.stopPrice)}, ${formatQty(r.quantity)} ${r.symbol}`
-      const l2 = r.kind === 'filled' ? `${r.venueLabel} · ~${formatAmount(r.notional)} ${r.quote}` : `${r.venueLabel} · reduce-only`
+      const l1 = r.kind === 'filled' ? `${r.side === 'SELL' ? 'Sold' : 'Bought'} ${formatQty(r.quantity)} ${r.symbol} at ${glance(r.avgPrice)}` : `${r.what === 'stop' ? 'Stop' : 'Take profit'} at ${glance(r.stopPrice)}, ${formatQty(r.quantity)} ${r.symbol}`
       const kept = protectionLine(r)
       const x = FRAME.x + FRAME.size + 16
       const w = 576 - x
+      // The live label "Binance spot TESTNET" is long for this column: drop detail before anything is cut.
+      const l2 = firstFit(r.kind === 'filled' ? [`${r.venueLabel} · ~${formatAmount(r.notional)} ${r.quote}`, `${r.venueLabel} · ~${formatAmount(r.notional)}`, r.venueLabel] : [`${r.venueLabel} · reduce-only`, r.venueLabel], w)
       return page('done', [
         image(1, 'frame', FRAME.x, FRAME.y, FRAME.size, FRAME.size, frame),
         text(2, 'title', FRAME.y, title, 4, w, x),

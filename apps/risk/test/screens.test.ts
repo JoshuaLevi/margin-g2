@@ -179,6 +179,19 @@ describe('lens pages', () => {
     expect(texts(plain).map((t) => t.name)).not.toContain('l3')
   })
 
+  it('done pages with the live spot label are never cut, and fill prices from 1,000 up are whole', () => {
+    const done = (result: Parameters<typeof m.onExecuted>[1] & { ok: true }) => m.onExecuted({ ...withData([position()]), mode: { kind: 'sending', plan: planView() } }, result, T0)[0]
+    const set = buildScreen(done({ ok: true, result: { kind: 'set', what: 'stop', stopPrice: 1_670, quantity: '0.1909', symbol: 'ETH', venueLabel: 'Binance spot TESTNET' } }), T0 + 2_000)
+    expect([content(set, 'l1'), content(set, 'l2')]).toEqual(['Stop at 1,670, 0.1909 ETH', 'Binance spot TESTNET'])
+    const filled = buildScreen(done({ ok: true, result: { kind: 'filled', side: 'SELL', quantity: '0.09540000', symbol: 'ETH', avgPrice: 1_763.81, notional: 168.27, quote: 'USDT', venueLabel: 'Binance spot TESTNET', protection: [{ kind: 'stop', stopPrice: 1_670, quantity: '0.0955', ok: true }] } }), T0 + 2_000)
+    expect([content(filled, 'l1'), content(filled, 'l2'), content(filled, 'l3')]).toEqual(['Sold 0.0954 ETH at 1,764', 'Binance spot TESTNET · ~168 USDT', 'Stop 1,670 kept on 0.0955 ETH'])
+    const big = buildScreen(done({ ok: true, result: { kind: 'filled', side: 'SELL', quantity: '0.075', symbol: 'BTC', avgPrice: 61_068.4, notional: 4_580.13, quote: 'USDT', venueLabel: 'Binance spot TESTNET', protection: [] } }), T0 + 2_000)
+    for (const spec of [set, filled, big]) {
+      expectValid(spec)
+      expect(texts(spec).filter((t) => t.content.endsWith('...')).map((t) => t.content)).toEqual([])
+    }
+  })
+
   it('confirm notes about what stays protected fit on one line', () => {
     for (const note of ['0.25 BTC left · stop 57,000 covers it', '0.12345 BTC left · stop 157,000 covers 0.1', 'TP 64,000 ends · stop 57,000 covers the rest', 'Covers 0.2 of 0.5: other orders hold the rest', '0.00005 BTC left · too small for a stop', 'Your stop keeps the other 0.1 BTC']) {
       const state = { ...withData([position()]), mode: { kind: 'confirm' as const, plan: planView({ note }), choice: 'yes' as const } }

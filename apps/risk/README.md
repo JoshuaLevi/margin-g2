@@ -6,6 +6,16 @@ Built for the Heads Up hackathon (Even Realities x TVM Ventures x Daos Hub), Tra
 
 Code folder: `apps/risk`. Privacy and safety in full: [`/privacy`](server/privacy.ts), served by the Margin server.
 
+## Verified on the Binance spot testnet
+
+How it ran: the real Margin server, the glasses app in the Even Hub simulator, both commands by voice (played into the Mac microphone the simulator listens to), each order after a Yes on the lens, Binance spot testnet only, size cap 10,000 USDT. "stop at 1660" set a stop on all 0.5955 ETH; "close half" then lifted that stop, sold half and set the stop again on the rest:
+
+| Order | Side | Type | Quantity (ETH) | Average price (USDT) | Status |
+| --- | --- | --- | --- | --- | --- |
+| #11893246 | SELL | STOP_LOSS, stop 1,660 | 0.5955 | - | CANCELED (lifted by close half) |
+| #11893332 | SELL | MARKET | 0.2977 | 1,740.90 | FILLED |
+| #11893333 | SELL | STOP_LOSS, stop 1,660 | 0.2978 | - | NEW (open: covers the remaining 0.2978 ETH) |
+
 | Session | Listening | Stop card | Set |
 | --- | --- | --- | --- |
 | ![Session: ETH LONG 0.5955 spot TESTNET, P&L this session, entry unknown, the stop meter, a stop from an earlier test on 0.0955 of 0.5955](docs/screens/live-01-session.png) | ![Listening after a tap, with the destination on top](docs/screens/live-02-listen.png) | ![Card: Stop at 1,660 for 0.5955 ETH on TESTNET, replaces your stop at 1,670](docs/screens/live-03-confirm-stop.png) | ![Set: stop at 1,660 on 0.5955 ETH, Binance spot TESTNET](docs/screens/live-04-stop-set.png) |
@@ -24,11 +34,13 @@ Real captures, not DEMO: the glasses app in the Even Hub simulator against the M
 
 You are in a trading session with one position open. Your phone is in your pocket and your hands are busy.
 
-1. **Glance.** The lens shows the position large: P&L since this session started, your entry from your own fills, a meter of the distance to your stop, and what that stop would cost from here ("-278 USDT if hit"). After 15 seconds without input only one small corner value stays.
-2. **Alert.** When the price comes within 2 % of your stop (you set the threshold), the lens turns into one number, `STOP 1.8% AWAY`, with one suggested action: close half.
-3. **Say it.** Tap and say "close half", "close all", "close 25 percent", "stop at 60,500" or "take profit at 64,000". The server transcribes it and a rule parser reads it; anything unclear asks again.
-4. **Confirm.** A card says where the order goes and what happens, Trust Wallet style: `-> Binance spot TESTNET · cap 10,000 USDT`, `Close 0.075 BTC long on TESTNET?`, `0.075 BTC left · stop 60,000 covers it`, `> Yes   No`.
-5. **Done.** Yes sends a reduce-only order and the lens shows `Filled`, the fill price, and `Stop 60,000 kept on 0.075 BTC`.
+The quoted lens texts below are from the live run above.
+
+1. **Glance.** The lens shows the position large: P&L since this session started, your entry from your own fills (or "entry unknown" when your fills do not explain the holding), a meter of the distance to your stop, and what that stop would cost from here (`Stop 1,660 · -49 USDT if hit`). After 15 seconds without input only one small corner value stays.
+2. **Alert.** When the price comes within your alert threshold of your stop (2 % by default, set on the phone page), the lens turns into one number, `STOP 4.7% AWAY` (with the threshold at 5 %), and one suggested action: close half.
+3. **Say it.** Tap and say "close half", "close all", "close 25 percent", "stop at 1660" or "take profit at 1850". The server transcribes it and a rule parser reads it; anything unclear asks again.
+4. **Confirm.** A card says where the order goes and what happens, Trust Wallet style: `-> Binance spot TESTNET · cap 10,000 USDT`, `Close 0.2977 ETH long on TESTNET?`, `0.2978 ETH left · stop 1,660 covers it`, `> Yes   No`.
+5. **Done.** Yes sends a reduce-only order and the lens shows `Filled`, `Sold 0.2977 ETH at 1,741`, and `Stop 1,660 kept on 0.2978 ETH`.
 
 Swipe moves between the pairs you hold. The menu (tap, then hold) has Close half and Close all without voice.
 
@@ -82,7 +94,7 @@ flowchart LR
   Routes --> OR["OpenRouter<br/>transcript, data_collection deny"]
 ```
 
-A spoken close half, end to end:
+A spoken close half, end to end (the live run's orders):
 
 ```mermaid
 sequenceDiagram
@@ -93,13 +105,13 @@ sequenceDiagram
   W->>L: tap, "close half"
   L->>S: POST /api/me/voice (WAV)
   S->>S: transcribe (OpenRouter), rule parser, planner
-  S-->>L: confirm card: destination, cap, "0.075 BTC left · stop 60,000 covers it"
+  S-->>L: confirm card: destination, cap, "0.2978 ETH left · stop 1,660 covers it"
   W->>L: tap Yes
   L->>S: POST /api/me/orders (plan id)
   S->>S: claim the plan atomically, check position, orders and cap again
-  S->>B: cancel the stop that holds the coins
-  S->>B: MARKET SELL 0.075 (client order id from the plan)
-  S->>B: STOP_LOSS 60,000 on the 0.075 left
+  S->>B: cancel the stop that holds the coins (order 11893246)
+  S->>B: MARKET SELL 0.2977 (order 11893332, client order id from the plan)
+  S->>B: STOP_LOSS 1,660 on the 0.2978 left (order 11893333)
   S-->>L: Filled, stop kept
 ```
 

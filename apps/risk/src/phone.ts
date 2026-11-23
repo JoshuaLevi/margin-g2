@@ -1,5 +1,5 @@
 // The phone page (the Even app shows the WebView's DOM on the phone): what is connected, the
-// alert threshold, the size cap, the Hyperliquid address, and what Margin did recently.
+// alert threshold, the size cap, and what Margin did recently.
 // Text goes in with textContent only, never as HTML.
 import type { AccessView } from '@headsup/server/access'
 import { APP_NAME } from '../shared/brand'
@@ -31,7 +31,8 @@ function setupSection(s: SetupStatus): HTMLElement {
     {},
     el('h2', {}, 'CONNECTIONS'),
     statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? 'missing' : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
-    statusRow('Hyperliquid (read-only)', !h.address ? 'missing' : h.ok === false ? 'error' : 'ok', h.address ? `${shortAddress(h.address)} from ${h.from === 'phone' ? 'this page' : 'the server'}${h.message ? ` · ${h.message}` : ''}` : 'add an address below'),
+    // Only when the server runs with ENABLE_HYPERLIQUID; off by default.
+    h ? statusRow('Hyperliquid (read-only)', !h.address ? 'missing' : h.ok === false ? 'error' : 'ok', h.address ? `${shortAddress(h.address)} from ${h.from === 'phone' ? 'this page' : 'the server'}${h.message ? ` · ${h.message}` : ''}` : 'add an address below') : null,
     statusRow('Voice (OpenRouter)', s.openrouter.configured ? 'ok' : 'missing', s.openrouter.configured ? 'transcribes on the server' : 'OPENROUTER_API_KEY on the server'),
     el('p', { class: 'muted' }, b.market === 'spot' ? `Spot testnet, pairs ${s.symbols.join(', ')}.` : 'USD-M futures testnet at ', b.market === 'spot' ? null : el('span', { class: 'nowrap' }, b.host), b.market === 'spot' ? null : '.', ' Every key stays on the server; this page never sees one.'),
   )
@@ -41,14 +42,14 @@ function settingsSection(s: SetupStatus, api: Api, demo: boolean, onSaved: () =>
   const threshold = el('input', { type: 'number', step: '0.25', min: String(MIN_THRESHOLD_PCT), max: String(MAX_THRESHOLD_PCT), value: String(s.settings.thresholdPct), inputmode: 'decimal' }) as HTMLInputElement
   const cap = el('input', { type: 'number', step: '100', min: '10', max: String(s.capMaxUsd), value: String(s.settings.capUsd), inputmode: 'numeric' }) as HTMLInputElement
   const address = el('input', { type: 'text', placeholder: '0x... (public address, read-only)', value: s.settings.hlAddress ?? '', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement
-  const corner = el('select', {}, el('option', { value: 'pnl' }, 'PnL'), el('option', { value: 'risk' }, 'Distance to liquidation or stop')) as HTMLSelectElement
+  const corner = el('select', {}, el('option', { value: 'pnl' }, 'P&L this session'), el('option', { value: 'risk' }, 'Distance to your stop')) as HTMLSelectElement
   corner.value = s.settings.corner
   const result = el('p', { class: 'muted' }, ' ')
   const save = el('button', { class: 'primary' }, 'Save')
   save.addEventListener('click', () => {
     result.textContent = 'Saving...'
     api
-      .put(withDemo('/api/me/settings', demo), { thresholdPct: Number(threshold.value), capUsd: Number(cap.value), hlAddress: address.value.trim(), corner: corner.value })
+      .put(withDemo('/api/me/settings', demo), { thresholdPct: Number(threshold.value), capUsd: Number(cap.value), ...(s.hyperliquid ? { hlAddress: address.value.trim() } : {}), corner: corner.value })
       .then(() => {
         result.textContent = 'Saved. The lens uses it on the next update.'
         onSaved()
@@ -60,9 +61,9 @@ function settingsSection(s: SetupStatus, api: Api, demo: boolean, onSaved: () =>
     'section',
     {},
     el('h2', {}, 'SETTINGS'),
-    field('Alert when liquidation (or your stop) is within', threshold, `Percent of the price. Default 2 %, like Cielo's liquidation alert. ${MIN_THRESHOLD_PCT}-${MAX_THRESHOLD_PCT} %.`),
+    field('Alert when your stop is within', threshold, `Percent of the price. Default 2 %. ${MIN_THRESHOLD_PCT}-${MAX_THRESHOLD_PCT} %.`),
     field('Size cap per order (USDT)', cap, `Margin refuses any order above this. Upper limit ${formatMoney(s.capMaxUsd)} (RISK_MAX_ORDER_USD).`),
-    field('Hyperliquid address to follow', address, 'Positions, margin and liquidation prices are read from the public info API. Margin never trades on Hyperliquid.'),
+    s.hyperliquid ? field('Hyperliquid address to follow', address, 'Positions, margin and liquidation prices are read from the public info API. Margin never trades on Hyperliquid.') : null,
     field('Quiet page corner', corner, 'After 15 s without input the lens shows only this value.'),
     el('div', { class: 'row' }, save),
     result,
@@ -98,7 +99,7 @@ function safetySection(capUsd: number, api: Api, demo: boolean): HTMLElement {
     'section',
     {},
     el('h2', {}, 'SAFETY AND PRIVACY'),
-    el('p', {}, `Binance TESTNET only: the server refuses every other host. Every order only reduces a position (spot: sells only what you hold, and a partial close sets your stop again on the rest; futures: reduce-only closes and closePosition stops), at most ${formatMoney(capUsd)} USDT, and waits for a Yes on the glasses. Hyperliquid is read-only. Not financial advice.`),
+    el('p', {}, `Binance TESTNET only: the server refuses every other host. Every order only reduces a position (spot: sells only what you hold, and a partial close sets your stop again on the rest; futures: reduce-only closes and closePosition stops), at most ${formatMoney(capUsd)} USDT, and waits for a Yes on the glasses. Not financial advice.`),
     el('p', { class: 'muted' }, 'Keys stay on the server. The audio of a command goes to OpenRouter for a transcript and is not kept.'),
     el('p', {}, el('a', { href: `${API_URL}/privacy`, target: '_blank', rel: 'noopener' }, `What ${APP_NAME} stores, and for how long`)),
     el('div', { class: 'row' }, forget),
@@ -149,7 +150,7 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
     'div',
     {},
     el('h1', {}, APP_NAME, demo ? el('span', { class: 'badge' }, 'DEMO') : null),
-    el('p', { class: 'muted' }, 'Trading session on the glasses · Binance spot TESTNET and Hyperliquid read-only'),
+    el('p', { class: 'muted' }, 'A trading session on the glasses · Binance spot TESTNET'),
     demo ? el('p', { class: 'warn' }, 'DEMO mode: the lens shows made-up positions, nothing is sent anywhere.') : null,
   )
   const setupBox = el('div', {}, el('section', {}, el('p', { class: 'muted' }, 'Checking connections...')))

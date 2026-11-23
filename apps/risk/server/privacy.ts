@@ -7,7 +7,7 @@ const STORED: ReadonlyArray<readonly [string, string, string]> = [
   ['A random device id and a hash of its secret', 'To know your glasses and your phone page', 'Until the server store is reset'],
   ['That this device typed the access code (a fingerprint of the code, never the code)', 'The access gate', 'Until the access code changes'],
   ['Wrong access-code tries and new devices per network, under a short hash of the IP address (never the address)', 'Rate limits', '15 minutes and 1 hour'],
-  ['Your settings: alert threshold, size cap, the Hyperliquid address you follow, the quiet corner', 'The phone page', 'Until you change them or forget your data'],
+  ['Your settings: alert threshold, size cap, the quiet corner', 'The phone page', 'Until you change them or forget your data'],
   ['Recent actions: time, voice, menu or alert, the words heard, and the result (the last 20)', 'The log on the phone page', 'Until newer actions push them out, or you forget your data'],
   ["The price and size of each position when this session first saw it", 'P&L since the session started', 'Until the next session (each time Margin opens)'],
   ['The plan behind a confirm card', 'One card, one order', 'Until your Yes or No, or the next command after it expired (30 s)'],
@@ -19,12 +19,10 @@ const NOT_STORED: readonly string[] = [
   'Audio. One command (at most 5 seconds) goes to OpenRouter for a transcript and is not kept. Silence never leaves the server.',
   'Binance keys. They live in the server environment only, never reach the glasses or the phone page, and are never logged.',
   'Balances, orders and fills. They are read from Binance on each update and kept in memory for at most a minute.',
-  'Hyperliquid positions. They are read from the public info API on each update.',
 ]
 
 const PROVIDERS: ReadonlyArray<readonly [string, string]> = [
   ['Binance spot testnet (testnet.binance.vision)', 'Signed reads and orders with the server’s testnet key. Virtual money only. A deployment may choose the USD-M futures testnet instead.'],
-  ['Hyperliquid (api.hyperliquid.xyz/info)', 'The public address you follow, read-only.'],
   ['OpenRouter (openrouter.ai)', 'The audio of one command for a transcript; when the rules cannot read the words, the transcript and the symbols of your positions. Sent with data_collection "deny", so only providers that do not store or train on it are used.'],
   ['Supabase (when deployed)', 'The store described above.'],
   ['Vercel (when deployed)', 'Hosts the server and keeps its own request logs. Margin logs no keys, audio or transcripts.'],
@@ -36,15 +34,25 @@ const SAFETY: ReadonlyArray<readonly [string, string]> = [
   ['Size cap', 'Every order is checked against your cap when the card is made and again just before it is sent.'],
   ['A confirm card with the destination', 'Every write shows where it goes (venue, TESTNET, your cap) and what will happen in plain words. Nothing is sent without Yes on the lens. A card is used once and expires after 30 seconds; a double tap, or two servers, cannot send it twice.'],
   ['Access code', 'A device must type the access code of the deployment before Margin shows a position or sends anything.'],
-  ['Hyperliquid is read-only', 'Margin has no code for the Hyperliquid exchange endpoint.'],
   ['Not financial advice', 'The suggestion on an alert ("close half") is a fixed rule, not a prediction. Margin never tells you what to buy or sell.'],
   ['A session, not a pager', 'Even Hub apps run in the foreground only: Margin watches your position while it is open on the glasses, and cannot warn you when it is closed.'],
 ]
 
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-export function privacyHtml(): string {
-  const rows = STORED.map(([what, why, how]) => `<tr><td>${escape(what)}</td><td>${escape(why)}</td><td>${escape(how)}</td></tr>`).join('')
+/** Only on a server that runs the optional read-only Hyperliquid venue (ENABLE_HYPERLIQUID). */
+const HYPERLIQUID = {
+  stored: ['The Hyperliquid address you follow, if you set one', 'The optional read-only Hyperliquid venue', 'Until you change it or forget your data'] as const,
+  notStored: 'Hyperliquid positions. They are read from the public info API on each update.',
+  provider: ['Hyperliquid (api.hyperliquid.xyz/info)', 'The public address you follow, read-only. Margin has no code for its exchange endpoint.'] as const,
+}
+
+export function privacyHtml(options: { readonly hyperliquid?: boolean } = {}): string {
+  const hl = options.hyperliquid === true
+  const STORED_ROWS = hl ? [...STORED, HYPERLIQUID.stored] : STORED
+  const NOT_STORED_ROWS = hl ? [...NOT_STORED, HYPERLIQUID.notStored] : NOT_STORED
+  const PROVIDER_ROWS = hl ? [PROVIDERS[0]!, HYPERLIQUID.provider, ...PROVIDERS.slice(1)] : PROVIDERS
+  const rows = STORED_ROWS.map(([what, why, how]) => `<tr><td>${escape(what)}</td><td>${escape(why)}</td><td>${escape(how)}</td></tr>`).join('')
   const list = (items: readonly string[]) => `<ul>${items.map((i) => `<li>${escape(i)}</li>`).join('')}</ul>`
   const pairs = (items: ReadonlyArray<readonly [string, string]>) => `<dl>${items.map(([k, v]) => `<dt>${escape(k)}</dt><dd>${escape(v)}</dd>`).join('')}</dl>`
   return `<!doctype html>
@@ -75,9 +83,9 @@ dt { font-weight: 600; margin-top: 12px; } dd { margin: 2px 0 0; color: var(--mu
 <table><thead><tr><th>What</th><th>Why</th><th>How long</th></tr></thead><tbody>${rows}</tbody></table>
 <p><strong>Forget my data</strong> on the phone page deletes your settings, actions, session, open cards and DEMO state at once.</p>
 <h2>What is not stored</h2>
-${list(NOT_STORED)}
+${list(NOT_STORED_ROWS)}
 <h2>Where data goes</h2>
-${pairs(PROVIDERS)}
+${pairs(PROVIDER_ROWS)}
 <p>No analytics, no advertising, no tracking. Nothing is sold or shared beyond the services above.</p>
 <h2>Safety</h2>
 ${pairs(SAFETY)}

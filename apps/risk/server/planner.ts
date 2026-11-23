@@ -213,7 +213,7 @@ function cancelled(o: ProtectiveOrder, t: TradingInfo): CancelledOrder {
 export function planFor(input: PlanInput): PlanOutcome {
   const { intent, position: p, capUsd } = input
   if (intent.kind === 'cancel') return { kind: 'cancelled' }
-  if (!p.writable || !p.trading) return { kind: 'refused', message: `${p.venueLabel} is read-only in Margin. Act in the Hyperliquid app.` }
+  if (!p.writable || !p.trading) return { kind: 'refused', message: `${p.venueLabel} is read-only in Margin. Act in its own app.` }
   const t = p.trading
   const where = p.badge.startsWith('DEMO') ? 'DEMO' : 'TESTNET'
   const side = p.side === 'long' ? ('SELL' as const) : ('BUY' as const)

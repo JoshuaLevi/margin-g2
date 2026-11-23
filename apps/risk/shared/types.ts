@@ -153,7 +153,8 @@ export interface ActionEntry {
 
 export interface SetupStatus {
   readonly binance: { readonly configured: boolean; readonly market: 'futures' | 'spot'; readonly ok: boolean | null; readonly message: string | null; readonly host: string }
-  readonly hyperliquid: { readonly address: string | null; readonly from: 'phone' | 'env' | null; readonly ok: boolean | null; readonly message: string | null }
+  /** null while the Hyperliquid venue is off (ENABLE_HYPERLIQUID, the default). */
+  readonly hyperliquid: { readonly address: string | null; readonly from: 'phone' | 'env' | null; readonly ok: boolean | null; readonly message: string | null } | null
   readonly openrouter: { readonly configured: boolean }
   readonly symbols: readonly string[]
   readonly capMaxUsd: number

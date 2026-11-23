@@ -3,7 +3,7 @@ import { createOpenRouter, type OpenRouter } from '@headsup/server/openrouter'
 import { memoryStore } from '@headsup/server/store'
 import { pcmToWav } from '@headsup/core/audio/wav'
 import type { ExecResult, Interpretation, PositionsResponse, SetupStatus } from '../shared/types'
-import { createApp } from '../server/app'
+import { createApp, hyperliquidEnabled } from '../server/app'
 import { fakeHttp } from './fake-http'
 import { futuresRoutes, HL_ADDRESS, hlRoutes, NOW, spotRoutes } from './fixtures'
 
@@ -49,7 +49,9 @@ describe('DEMO: the real spot path on an in-memory testnet, without keys', () =>
     await s.post('/api/me/session?demo=1', {})
     const first = await s.get<PositionsResponse>('/api/me/positions?demo=1')
     expect(first.demo).toBe(true)
-    expect(first.positions.map((p) => `${p.id} ${p.badge}`)).toEqual(['demo:BTCUSDT DEMO', 'demo:ETH DEMO READ-ONLY'])
+    expect(first.positions.map((p) => `${p.id} ${p.badge}`)).toEqual(['demo:BTCUSDT DEMO', 'demo:ETHUSDT DEMO'])
+    // ETH: coins the testnet gave, so no entry and no stop; the session still counts.
+    expect(first.positions[1]).toMatchObject({ marginMode: 'spot', size: 1.2, entryPrice: null, entryPnl: null, pnlBasis: 'session', risk: { kind: 'none' } })
     const btc = first.positions[0]!
     // Two made-up buys (entry 61,600) and a stop at 60,000 on all 0.15 BTC.
     expect(btc).toMatchObject({ marginMode: 'spot', size: 0.15, pnlBasis: 'session', pnl: 0, stopPrice: 60_000, risk: { kind: 'stop', price: 60_000, quantity: 0.15 } })
@@ -75,16 +77,44 @@ describe('DEMO: the real spot path on an in-memory testnet, without keys', () =>
     expect(s.http.calls).toHaveLength(0)
   })
 
-  it('reads a typed (scripted) voice command with the real parser and refuses the read-only one', async () => {
+  it('reads a typed (scripted) voice command with the real parser, for both pairs', async () => {
     const s = await setup()
     const stop = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:BTCUSDT', text: 'stop at 60,500' })
     expect(stop).toMatchObject({ kind: 'plan', heard: 'stop at 60,500', plan: { kind: 'stop', question: 'Stop at 60,500 for 0.15 BTC on DEMO?', note: 'Replaces your stop at 60,000' } })
     if (stop.kind === 'plan') expect((await s.post<{ result: ExecResult }>('/api/me/orders', { planId: stop.plan.id })).result).toMatchObject({ kind: 'set', what: 'stop', stopPrice: 60_500 })
     expect((await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions[0]).toMatchObject({ stopPrice: 60_500, risk: { quantity: 0.15 } })
-    const eth = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:ETH', text: 'close all' })
-    expect(eth).toMatchObject({ kind: 'refused', message: expect.stringMatching(/read-only/) })
+    const eth = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:ETHUSDT', text: 'close all' })
+    expect(eth).toMatchObject({ kind: 'plan', plan: { question: 'Close 1.2 ETH long on DEMO?', note: 'Closes the whole position' } })
     const unclear = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:BTCUSDT', text: 'buy the dip' })
     expect(unclear).toMatchObject({ kind: 'ask' })
+  })
+})
+
+describe('Hyperliquid stays behind ENABLE_HYPERLIQUID (off by default)', () => {
+  it('without the flag: no Hyperliquid venue, status, setup row, privacy lines or DEMO stand-in, even with an address', async () => {
+    const s = await setup({ env: { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS }, ai: fakeAi('x') })
+    await s.send('/api/me/settings', { hlAddress: HL_ADDRESS }, 'PUT')
+    const body = await s.get<PositionsResponse>('/api/me/positions')
+    expect(body.sources.map((x) => x.venue)).toEqual(['binance'])
+    expect(body.positions.every((p) => p.venue === 'binance')).toBe(true)
+    expect(s.http.calls.some((c) => c.url.host === 'api.hyperliquid.xyz')).toBe(false)
+    expect((await s.get<SetupStatus>('/api/me/setup')).hyperliquid).toBeNull()
+    expect((await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions.map((p) => p.id)).toEqual(['demo:BTCUSDT', 'demo:ETHUSDT'])
+    expect(await (await s.app.request('/privacy')).text()).not.toMatch(/hyperliquid/i)
+  })
+
+  it('with the flag: the read-only venue, its DEMO stand-in that refuses writes, and its privacy lines', async () => {
+    const s = await setup({ env: { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS, ENABLE_HYPERLIQUID: '1' } })
+    expect((await s.get<PositionsResponse>('/api/me/positions')).sources.map((x) => x.venue)).toEqual(['binance', 'hyperliquid'])
+    const demo = await s.get<PositionsResponse>('/api/me/positions?demo=1')
+    expect(demo.positions.find((p) => p.id === 'demo:ETH')).toMatchObject({ badge: 'DEMO READ-ONLY', writable: false })
+    expect(await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:ETH', text: 'close all' })).toMatchObject({ kind: 'refused', message: expect.stringMatching(/read-only/) })
+    expect(await (await s.app.request('/privacy')).text()).toContain('api.hyperliquid.xyz/info')
+  })
+
+  it('reads the flag strictly: only 1, true, on or yes turn it on', () => {
+    for (const on of ['1', 'true', 'ON', ' yes ']) expect(hyperliquidEnabled({ ENABLE_HYPERLIQUID: on }), on).toBe(true)
+    for (const off of [undefined, '', '0', 'false', 'off', 'hyperliquid']) expect(hyperliquidEnabled({ ENABLE_HYPERLIQUID: off }), String(off)).toBe(false)
   })
 })
 
@@ -101,7 +131,7 @@ describe('one card, one order', () => {
 })
 
 describe('real path: Binance USD-M futures testnet (BINANCE_MARKET=futures) and Hyperliquid', () => {
-  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS, BINANCE_MARKET: 'futures' }
+  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS, BINANCE_MARKET: 'futures', ENABLE_HYPERLIQUID: '1' }
 
   it('shows futures positions with leverage and liquidation next to Hyperliquid, all on testnet hosts', async () => {
     const s = await setup({ env })
@@ -131,8 +161,8 @@ describe('real path: Binance USD-M futures testnet (BINANCE_MARKET=futures) and 
   })
 })
 
-describe('real path: Binance spot testnet (the default) and Hyperliquid', () => {
-  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS }
+describe('real path: Binance spot testnet (the default) and Hyperliquid (ENABLE_HYPERLIQUID)', () => {
+  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS, ENABLE_HYPERLIQUID: '1' }
 
   it('merges Binance and Hyperliquid positions, with session PnL where the entry is unknown', async () => {
     const s = await setup({ env })
@@ -236,7 +266,7 @@ describe('real path: Binance spot testnet (the default) and Hyperliquid', () => 
 
 describe('settings, setup and secrets', () => {
   it('validates settings and uses the phone address before HYPERLIQUID_ADDRESS', async () => {
-    const s = await setup({ env: { RISK_MAX_ORDER_USD: '5000' } })
+    const s = await setup({ env: { RISK_MAX_ORDER_USD: '5000', ENABLE_HYPERLIQUID: 'on' } })
     expect((await s.send('/api/me/settings', { thresholdPct: 0.1 }, 'PUT')).status).toBe(422)
     expect((await s.send('/api/me/settings', { capUsd: 6000 }, 'PUT')).status).toBe(422)
     expect((await s.send('/api/me/settings', { hlAddress: 'nope' }, 'PUT')).status).toBe(422)
@@ -251,12 +281,13 @@ describe('settings, setup and secrets', () => {
 
   it('setup reports what is set and never a secret value, also not in logs', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const s = await setup({ env: { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS }, ai: fakeAi('x') })
+    const s = await setup({ env: { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS, ENABLE_HYPERLIQUID: 'true' }, ai: fakeAi('x') })
     const res = await s.app.request('/api/me/setup', { headers: s.auth })
     const text = await res.text()
     const body = JSON.parse(text) as SetupStatus
     expect(body.binance).toMatchObject({ configured: true, market: 'spot', ok: true, host: 'testnet.binance.vision' })
     expect(body.hyperliquid).toMatchObject({ address: HL_ADDRESS, from: 'env', ok: true })
+    expect(body.hyperliquid!.address).toBe(HL_ADDRESS)
     expect(body.openrouter.configured).toBe(true)
     for (const value of Object.values(SECRET_ENV)) {
       expect(text).not.toContain(value)

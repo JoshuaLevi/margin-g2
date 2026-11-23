@@ -37,6 +37,18 @@ describe('DEMO in-memory spot testnet', () => {
     expect((await x.call('DELETE', '/api/v3/order?symbol=BTCUSDT&orderId=1')).body).toEqual({ code: -2011, msg: 'Unknown order sent.' })
     expect((await x.call('GET', '/api/v3/order?symbol=BTCUSDT&origClientOrderId=nope')).body).toEqual({ code: -2013, msg: 'Order does not exist.' })
     expect((await x.call('POST', '/api/v3/order?symbol=BTCUSDT&side=BUY&type=MARKET&quantity=0.1')).status).toBe(400)
+    expect((await x.call('GET', '/api/v3/openOrders?symbol=DOGEUSDT')).body).toEqual({ code: -1121, msg: 'Invalid symbol.' })
+  })
+
+  it('holds a second pair, ETH, with no fills and no stop', async () => {
+    const x = await exchange()
+    const balances = (await x.call('GET', '/api/v3/account')).body.balances as Array<{ asset: string; free: string }>
+    expect(balances.map((b) => b.asset)).toEqual(['BTC', 'ETH', 'USDT'])
+    expect((await x.call('GET', '/api/v3/openOrders?symbol=ETHUSDT')).body).toEqual([])
+    expect((await x.call('GET', '/api/v3/myTrades?symbol=ETHUSDT')).body).toEqual([])
+    expect((await x.call('POST', '/api/v3/order?symbol=ETHUSDT&side=SELL&type=MARKET&quantity=0.6')).status).toBe(200)
+    const after = (await x.call('GET', '/api/v3/account')).body.balances as Array<{ asset: string; free: string }>
+    expect(after.find((b) => b.asset === 'ETH')!.free).toBe('0.60000000')
   })
 
   it('slides into the 2 % zone above the 60,000 stop and never reaches it', () => {

@@ -1,6 +1,6 @@
 // Simulator check in DEMO mode: starts the server, the dev server and the official simulator,
 // and walks the real spot flow on DEMO's in-memory spot testnet: a held position with its stop,
-// the read-only Hyperliquid position, the stop alert, "close half" by voice, the confirm card, the
+// a second pair without a stop, the stop alert, "close half" by voice, the confirm card, the
 // sale with the stop set again on the rest, a new stop by voice, and the quiet page. Saves a
 // screenshot of each key screen in demo/verify/ and fails on console problems.
 // SIM_QUERY='' runs the real path instead (needs .env); then only the first screen is checked.
@@ -57,8 +57,8 @@ async function main() {
     if (runs('voice')) {
       from = sim.mark()
       await sim.input('down')
-      await step('swipe to the read-only Hyperliquid position', 'position=demo:ETH', 10_000, from)
-      await shot('02-session-readonly')
+      await step('swipe to ETH: held without a stop or a buy price', 'position=demo:ETHUSDT', 10_000, from)
+      await shot('02-session-eth')
       // The made-up BTC slides until its stop is within the 2 % alert, about 20 s after the start.
       await step('stop alert (pulls BTC to the front)', 'screen=alert ', 60_000, from)
       await shot('03-alert')
@@ -104,7 +104,7 @@ async function main() {
       await sleep(1000)
       from = sim.mark()
       await sim.input('down')
-      await step('swipe to the calm position', 'position=demo:ETH', 10_000, from)
+      await step('swipe to the calm position', 'position=demo:ETHUSDT', 10_000, from)
       await step('quiet page after 15 s', 'screen=quiet ', 30_000, from)
       await shot('10-quiet')
     }

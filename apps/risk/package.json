@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Margin: a trading session on the Even G2 lens. One position, P&L since the session started, the distance to your stop, and a voice command you confirm with one tap (Binance spot testnet orders, Hyperliquid read-only).",
+  "description": "Margin: a trading session on the Even G2 lens. One position, P&L since the session started, the distance to your stop, and a voice command you confirm with one tap (Binance spot testnet orders).",
   "scripts": {
     "dev": "vite",
     "server": "tsx watch server/dev.ts",

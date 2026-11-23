@@ -98,6 +98,8 @@ describe('lens pages', () => {
     expect(content(spec, 'head')).toBe('ETH LONG 2 · spot · TESTNET')
     expect(content(spec, 'hero')).toBe('▲ +12.40 USDT this session')
     expect(content(spec, 'price')).toBe('Mark 1,700 · entry unknown')
+    // No decimal point next to a thousands comma: whole prices from 1,000 up.
+    expect(content(buildScreen(withData([spotEth({ markPrice: 2_960.14 })]), T0 + 1_000), 'price')).toBe('Mark 2,960 · entry unknown')
     expect(content(spec, 'meter')).toBe('No stop set · say "stop at 1,650"')
     expect(content(spec, 'detail')).toBe('Value 3,400 USDT · now')
     const stopped = buildScreen(withData([spotEth({ risk: { kind: 'stop', price: 1_650, distance: 0.0294 } })]), T0 + 1_000)

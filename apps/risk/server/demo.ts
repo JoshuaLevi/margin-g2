@@ -1,19 +1,18 @@
 // DEMO mode (?demo=1): the whole flow in the simulator without keys, clearly labelled DEMO.
-// - BTC runs the real spot path: the same spot venue, planner and session P&L as the live spot
-//   testnet, against the in-memory testnet in demo-exchange.ts. Its stop comes within the 2 %
-//   alert after about 20 s.
-// - ETH is a made-up read-only short with a liquidation price, like a Hyperliquid position.
-// Orders never leave the server: they change the in-memory testnet in the store.
+// BTC and ETH run the real spot path: the same spot venue, planner and session P&L as the live
+// spot testnet, against the in-memory testnet in demo-exchange.ts. BTC's stop comes within the 2 %
+// alert after about 20 s; ETH has no stop and no buy price. Orders never leave the server.
+// Only with ENABLE_HYPERLIQUID on, a made-up read-only short stands in for a Hyperliquid position.
 import type { Store } from '@headsup/server/store'
 import { formatQty } from '../shared/format'
 import { riskLine } from '../shared/risk'
 import { createBinanceClient } from './binance/client'
 import { SPOT_TESTNET_REST } from './binance/guard'
 import { createSpotVenue } from './binance/spot'
-import { createDemoExchange, DEMO_PAIR, resetDemoExchange } from './demo-exchange'
+import { createDemoExchange, DEMO_PAIRS, resetDemoExchange } from './demo-exchange'
 import type { Venue, VenuePosition, VenueSnapshot } from './venues'
 
-export { demoBtcPrice, DRIFT_S } from './demo-exchange'
+export { demoBtcPrice, demoEthPrice, DRIFT_S } from './demo-exchange'
 
 const ETH = { entry: 3_000, liq: 3_280, leverage: 10, size: 4 }
 const CANDLE_S = 10
@@ -21,7 +20,8 @@ const CANDLES = 30
 /** The in-memory testnet checks no signature; these only satisfy the client's shape. */
 const DEMO_KEYS = { apiKey: 'demo-not-a-key', apiSecret: 'demo-not-a-secret' }
 
-export function demoEthPrice(t: number): number {
+/** The made-up read-only short (ENABLE_HYPERLIQUID only). */
+export function demoHlEthPrice(t: number): number {
   return 2_960 + 18 * Math.sin(t / 14) + 5 * Math.sin(t / 5)
 }
 
@@ -29,9 +29,9 @@ export async function resetDemo(store: Store, deviceId: string, now: number): Pr
   await resetDemoExchange(store, deviceId, now)
 }
 
-function ethPosition(startedAt: number, now: number): VenuePosition {
+function hlStandIn(startedAt: number, now: number): VenuePosition {
   const t = (now - startedAt) / 1000
-  const mark = demoEthPrice(t)
+  const mark = demoHlEthPrice(t)
   const margin = (ETH.entry * ETH.size) / ETH.leverage
   const pnl = (ETH.entry - mark) * ETH.size
   const last = Math.floor(t / CANDLE_S)
@@ -56,22 +56,22 @@ function ethPosition(startedAt: number, now: number): VenuePosition {
     risk: riskLine('liq', 'short', mark, ETH.liq, ETH.size),
     stopPrice: null,
     takeProfitPrice: null,
-    spark: { key: `spark-demo-eth-${last}`, closes: Array.from({ length: CANDLES }, (_, i) => demoEthPrice((last - CANDLES + 1 + i) * CANDLE_S)) },
+    spark: { key: `spark-demo-hl-eth-${last}`, closes: Array.from({ length: CANDLES }, (_, i) => demoHlEthPrice((last - CANDLES + 1 + i) * CANDLE_S)) },
     trading: null,
   }
 }
 
-export function createDemoVenue(store: Store, deviceId: string, now: () => number): Venue {
+export function createDemoVenue(store: Store, deviceId: string, now: () => number, options: { readonly hyperliquid?: boolean } = {}): Venue {
   const exchange = createDemoExchange(store, deviceId, now)
   const client = createBinanceClient({ keys: DEMO_KEYS, base: SPOT_TESTNET_REST, timePath: '/api/v3/time', fetch: exchange.fetch, now })
-  const spot = createSpotVenue({ client, symbols: [DEMO_PAIR], now, as: { id: 'demo', label: 'Binance spot DEMO', badge: 'DEMO' } })
+  const spot = createSpotVenue({ client, symbols: Object.keys(DEMO_PAIRS), now, as: { id: 'demo', label: 'Binance spot DEMO', badge: 'DEMO' } })
 
   async function snapshot(): Promise<VenueSnapshot> {
-    const btc = await spot.snapshot()
+    const held = await spot.snapshot()
     const state = await store.get<{ startedAt?: number }>(`demo:${deviceId}`)
-    const positions = [...btc.positions, ethPosition(state?.startedAt ?? now(), now())]
-    const failed = btc.status.ok ? null : btc.status.message
-    return { positions, status: { venue: 'demo', label: 'DEMO', configured: true, ok: btc.status.ok, message: failed ?? 'Made-up positions, nothing is real' } }
+    const positions = [...held.positions, ...(options.hyperliquid ? [hlStandIn(state?.startedAt ?? now(), now())] : [])]
+    const failed = held.status.ok ? null : held.status.message
+    return { positions, status: { venue: 'demo', label: 'DEMO', configured: true, ok: held.status.ok, message: failed ?? 'Made-up positions, nothing is real' } }
   }
 
   return { id: 'demo', label: 'DEMO', writable: true, snapshot, execute: spot.execute }

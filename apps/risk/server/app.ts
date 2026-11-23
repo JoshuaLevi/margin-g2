@@ -70,6 +70,14 @@ export function binanceBase(env: ServerDeps['env']): string {
   return binanceMarket(env.BINANCE_MARKET) === 'spot' ? SPOT_TESTNET_REST : FUTURES_TESTNET_REST[futuresHost(env.BINANCE_FUTURES_HOST)]
 }
 
+/**
+ * ENABLE_HYPERLIQUID: the read-only Hyperliquid venue, off unless set to 1, true, on or yes.
+ * Margin is a Binance spot testnet app; the Hyperliquid code stays, tested, for later.
+ */
+export function hyperliquidEnabled(env: ServerDeps['env']): boolean {
+  return ['1', 'true', 'on', 'yes'].includes((env.ENABLE_HYPERLIQUID ?? '').trim().toLowerCase())
+}
+
 export function createBinanceVenue(env: ServerDeps['env'], keys: BinanceKeys, http: HttpFetch, now: () => number): Venue {
   const market = binanceMarket(env.BINANCE_MARKET)
   const client = createBinanceClient({ keys, base: binanceBase(env), timePath: market === 'spot' ? '/api/v3/time' : '/fapi/v1/time', fetch: http, now })
@@ -87,6 +95,7 @@ export function createApp(deps: ServerDeps) {
   const apiKey = env.BINANCE_TESTNET_API_KEY?.trim()
   const apiSecret = env.BINANCE_TESTNET_API_SECRET?.trim()
   const market = binanceMarket(env.BINANCE_MARKET)
+  const withHyperliquid = hyperliquidEnabled(env)
   const binance: Venue | null = apiKey && apiSecret ? createBinanceVenue(env, { apiKey, apiSecret }, http, now) : null
   const orKey = env.OPENROUTER_API_KEY?.trim()
   const ai: OpenRouter | null = deps.openrouter !== undefined ? deps.openrouter : orKey ? createMarginAi(orKey) : null
@@ -99,7 +108,7 @@ export function createApp(deps: ServerDeps) {
   app.get('/api/health', (c) => c.json({ ok: true, app: 'margin', name: APP_NAME, access: gate.health() }))
   app.post('/api/devices', limitNewDevices(store, now), async (c) => c.json(await pairing.register(now())))
   // What Margin stores and the safety rules, readable by anyone before they connect.
-  const privacy = privacyHtml()
+  const privacy = privacyHtml({ hyperliquid: withHyperliquid })
   app.get('/privacy', (c) => {
     c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
     c.header('X-Content-Type-Options', 'nosniff')
@@ -125,11 +134,12 @@ export function createApp(deps: ServerDeps) {
 
   /** The venues this request can see, plus statuses for the ones that are not set up. */
   async function venuesFor(deviceId: string, demo: boolean): Promise<{ venues: Venue[]; missing: SourceStatus[] }> {
-    if (demo) return { venues: [createDemoVenue(store, deviceId, now)], missing: [] }
+    if (demo) return { venues: [createDemoVenue(store, deviceId, now, { hyperliquid: withHyperliquid })], missing: [] }
     const venues: Venue[] = []
     const missing: SourceStatus[] = []
     if (binance) venues.push(binance)
     else missing.push({ venue: 'binance', label: 'Binance TESTNET', configured: false, ok: false, message: `Add the Binance ${market} testnet keys on the server (SETUP.md)` })
+    if (!withHyperliquid) return { venues, missing }
     const { address } = await hlAddress(deviceId)
     if (address) venues.push(createHyperliquidVenue({ address, fetch: http, now }))
     else missing.push({ venue: 'hyperliquid', label: 'Hyperliquid', configured: false, ok: false, message: 'Add a Hyperliquid address on the phone page' })
@@ -213,14 +223,15 @@ export function createApp(deps: ServerDeps) {
     const settings = await loadSettings(store, deviceId, capMax)
     // Without the access code: no live check and not the server's own address, only this device's setting.
     const live = trusted(c)
-    const hl = live ? await hlAddress(deviceId) : { address: settings.hlAddress, from: settings.hlAddress ? ('phone' as const) : null }
+    const hl = !withHyperliquid ? { address: null, from: null } : live ? await hlAddress(deviceId) : { address: settings.hlAddress, from: settings.hlAddress ? ('phone' as const) : null }
     const [binanceSnap, hlSnap] = await Promise.all([
       binance && live ? binance.snapshot() : Promise.resolve(null),
-      hl.address && live ? createHyperliquidVenue({ address: hl.address, fetch: http, now }).snapshot() : Promise.resolve(null),
+      withHyperliquid && hl.address && live ? createHyperliquidVenue({ address: hl.address, fetch: http, now }).snapshot() : Promise.resolve(null),
     ])
     const body: SetupStatus = {
       binance: { configured: binance !== null, market, ok: binanceSnap ? binanceSnap.status.ok : null, message: binanceSnap?.status.message ?? null, host: new URL(binanceBase(env)).host },
-      hyperliquid: { address: hl.address, from: hl.from, ok: hlSnap ? hlSnap.status.ok : null, message: hlSnap?.status.message ?? null },
+      // null: the Hyperliquid venue is off (ENABLE_HYPERLIQUID), and the phone page leaves it out.
+      hyperliquid: withHyperliquid ? { address: hl.address, from: hl.from, ok: hlSnap ? hlSnap.status.ok : null, message: hlSnap?.status.message ?? null } : null,
       openrouter: { configured: ai !== null },
       symbols: market === 'spot' ? symbols : [],
       capMaxUsd: capMax,

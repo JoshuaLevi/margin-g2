@@ -62,7 +62,7 @@ describe('planner: plain words, reduce-only, caps', () => {
   })
 
   it('refuses read-only venues, orders over the cap and orders under the minimum', () => {
-    expect(planFor(input({ position: spotBtc({ writable: false, venueLabel: 'Hyperliquid', trading: null }) }))).toEqual({ kind: 'refused', message: 'Hyperliquid is read-only in Margin. Act in the Hyperliquid app.' })
+    expect(planFor(input({ position: spotBtc({ writable: false, venueLabel: 'Hyperliquid', trading: null }) }))).toEqual({ kind: 'refused', message: 'Hyperliquid is read-only in Margin. Act in its own app.' })
     expect(planFor(input({ capUsd: 10_000 }))).toMatchObject({ kind: 'refused', message: '15,000 USDT is over your cap of 10,000. Change the cap on the phone page.' })
     expect(planFor(input({ position: spotBtc({ size: 0.00004 }) }))).toMatchObject({ kind: 'refused', message: expect.stringMatching(/Too small/) })
     expect(planFor(input({ intent: { kind: 'cancel' } }))).toEqual({ kind: 'cancelled' })

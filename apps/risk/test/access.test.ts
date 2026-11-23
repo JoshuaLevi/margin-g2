@@ -14,7 +14,7 @@ import { futuresRoutes, HL_ADDRESS, hlRoutes, NOW } from './fixtures'
 import { T0 } from './lens-helpers'
 
 const ACCESS_CODE = 'margin-test-access-code-4kZ'
-const KEYS = { BINANCE_TESTNET_API_KEY: 'test-api-key-1234567890', BINANCE_TESTNET_API_SECRET: 'test-api-secret-0987654321', OPENROUTER_API_KEY: 'test-openrouter-key-abcdef', HYPERLIQUID_ADDRESS: HL_ADDRESS, BINANCE_MARKET: 'futures' }
+const KEYS = { BINANCE_TESTNET_API_KEY: 'test-api-key-1234567890', BINANCE_TESTNET_API_SECRET: 'test-api-secret-0987654321', OPENROUTER_API_KEY: 'test-openrouter-key-abcdef', HYPERLIQUID_ADDRESS: HL_ADDRESS, BINANCE_MARKET: 'futures', ENABLE_HYPERLIQUID: '1' }
 
 async function setup(env: Record<string, string>) {
   const http = fakeHttp({ ...futuresRoutes(), ...hlRoutes() })
@@ -64,7 +64,7 @@ describe('access code (Margin)', () => {
     const s = await setup({ ...KEYS, VERCEL: '1' })
     expect((await s.post('/api/me/session?demo=1')).status).toBe(200)
     const first = (await (await s.get('/api/me/positions?demo=1')).json()) as PositionsResponse
-    expect(first.positions.map((p) => p.id)).toEqual(['demo:BTCUSDT', 'demo:ETH'])
+    expect(first.positions.map((p) => p.id)).toEqual(['demo:BTCUSDT', 'demo:ETHUSDT', 'demo:ETH'])
     const plan = (await (await s.post('/api/me/plan?demo=1', { positionId: 'demo:BTCUSDT', intent: { kind: 'close', fraction: 0.5 }, source: 'alert' })).json()) as Interpretation
     if (plan.kind !== 'plan') throw new Error(plan.kind)
     const filled = (await (await s.post('/api/me/orders?demo=1', { planId: plan.plan.id })).json()) as { result: ExecResult }
@@ -79,7 +79,7 @@ describe('access code (Margin)', () => {
     expect((await s.get('/api/me/actions?demo=1')).status).toBe(200)
     // The phone page's connections in DEMO: no live check, not the server's Hyperliquid address.
     const setupView = (await (await s.get('/api/me/setup?demo=1')).json()) as SetupStatus
-    expect(setupView.hyperliquid.address).toBeNull()
+    expect(setupView.hyperliquid?.address).toBeNull()
     expect(s.http.calls).toEqual([])
     expect(s.ai.chat).not.toHaveBeenCalled()
     expect(s.ai.transcribe).not.toHaveBeenCalled()

@@ -8,11 +8,11 @@
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "tagline": "A trading session on the lens, testnet",
-  "description": "A trading session on the lens: one position, its P&L since the session started, the distance to your stop, and a voice command you confirm with one tap. Orders go only to the Binance spot testnet: they only sell what you hold, are capped, and a partial close keeps your stop on the rest. Hyperliquid is read-only.",
+  "description": "A trading session on the lens for the Binance spot testnet: one position, its P&L since the session started, the distance to your stop, and a voice command you confirm with one tap. Orders only sell what you hold, are capped, and a partial close keeps your stop on the rest. Virtual money only.",
   "permissions": [
     {
       "name": "network",
-      "desc": "Talks only to the Margin server, which reads the Binance testnet and Hyperliquid and transcribes your voice command.",
+      "desc": "Talks only to the Margin server, which reads your Binance testnet account and transcribes your voice command.",
       "whitelist": [
         "https://headsup-margin.vercel.app",
         "http://localhost:8792"

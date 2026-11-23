@@ -8,7 +8,6 @@ export const OPTIONAL_ENV: readonly string[] = [
   'ACCESS_CODE',
   'BINANCE_MARKET',
   'BINANCE_FUTURES_HOST',
-  'HYPERLIQUID_ADDRESS',
   'BINANCE_SYMBOLS',
   'RISK_MAX_ORDER_USD',
   'SUPABASE_URL',
@@ -16,3 +15,10 @@ export const OPTIONAL_ENV: readonly string[] = [
   'SUPABASE_KV_TABLE',
   'ALLOWED_ORIGINS',
 ]
+
+/**
+ * The read-only Hyperliquid venue, off by default and not part of Margin's submission (Track 3,
+ * Binance). ENABLE_HYPERLIQUID=1 turns it on; check:setup lists these only then.
+ */
+export const HYPERLIQUID_ENV: readonly string[] = ['ENABLE_HYPERLIQUID', 'HYPERLIQUID_ADDRESS']
+

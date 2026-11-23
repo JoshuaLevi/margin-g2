@@ -26,7 +26,7 @@ export const MENU_ITEMS: readonly MenuItemSpec[] = [
   { id: MENU.closeHalf, label: 'Close half' },
   { id: MENU.closeAll, label: 'Close all' },
   { id: MENU.next, label: 'Next position' },
-  { id: MENU.corner, label: 'Quiet: PnL or LIQ' },
+  { id: MENU.corner, label: 'Quiet: PnL or stop' },
   { id: MENU.refresh, label: 'Refresh now' },
 ]
 
@@ -72,12 +72,15 @@ function pnlText(p: PositionView): string {
   return firstFit(p.pnlPct === null ? [money] : [`${money} ${formatPct(p.pnlPct, true)}`, money], HALF)
 }
 
+/** A price at a glance: whole from 1,000 up, so a decimal point never sits next to a thousands comma. */
+const glance = (price: number): string => formatPrice(Math.abs(price) >= 1_000 ? Math.round(price) : price)
+
 /** Spot: the cost basis from your own fills and P&L against it. Elsewhere: the mark price. */
 function priceText(p: PositionView): string {
-  const mark = `Mark ${formatPrice(p.markPrice)}`
+  const mark = `Mark ${glance(p.markPrice)}`
   if (p.marginMode !== 'spot') return mark
   if (p.entryPrice === null) return firstFit([`${mark} · entry unknown`, mark], HALF)
-  const entry = `Entry ${formatPrice(p.entryPrice)}`
+  const entry = `Entry ${glance(p.entryPrice)}`
   return firstFit(p.entryPnl === null ? [entry] : [`${entry} · ${arrow(p.entryPnl)} ${formatPnl(p.entryPnl)}`, entry], HALF)
 }
 
@@ -94,7 +97,7 @@ function meterText(p: PositionView): string {
 
 /** Spot: what the stop covers and what it costs from here if it fires; without a stop, the value. */
 function spotDetail(p: PositionView, ageText: string): string {
-  const mark = p.entryPrice !== null ? `Mark ${formatPrice(p.markPrice)}` : null
+  const mark = p.entryPrice !== null ? `Mark ${glance(p.markPrice)}` : null
   if (p.risk.kind !== 'stop' || p.risk.price === null) {
     const value = `Value ${formatAmount(p.size * p.markPrice)} ${p.quote}`
     return firstFit([[value, mark, ageText], [value, ageText]].map((parts) => parts.filter(Boolean).join(' · ')), 576)

@@ -18,6 +18,8 @@ describe('privacy page', () => {
     for (const words of ['What is stored, and for how long', 'Until the next session', '15 minutes and 1 hour', 'data_collection &quot;deny&quot;', 'Forget my data', 'Testnet only, in code', 'Only reduces', 'Size cap', 'A confirm card with the destination', 'Not financial advice', 'A session, not a pager']) {
       expect(html, words).toContain(words)
     }
+    // Margin is a Binance spot testnet app: the optional Hyperliquid venue is off here.
+    expect(html).not.toMatch(/hyperliquid/i)
     for (const secret of ['margin-test-access-code-4kZ', 'test-api-key-1234567890', 'test-api-secret-0987654321']) expect(html).not.toContain(secret)
     expect(html).not.toMatch(/20\d\d/)
   })

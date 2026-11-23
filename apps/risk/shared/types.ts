@@ -1,0 +1,153 @@
+// The contract between the server and the glasses app. Pure types, shared by both sides.
+
+export type VenueId = 'binance' | 'hyperliquid' | 'demo'
+export type Side = 'long' | 'short'
+
+/** What guards the position: a liquidation price (leverage), a stop order (spot), or nothing. */
+export interface RiskLine {
+  readonly kind: 'liq' | 'stop' | 'none'
+  readonly price: number | null
+  /** Fraction of the mark price left before the line is hit (0.041 = 4.1 %), null when unknown. */
+  readonly distance: number | null
+}
+
+export interface Sparkline {
+  /** Changes only when a new candle closes, so the image redraws once per candle. */
+  readonly key: string
+  readonly closes: readonly number[]
+}
+
+export interface PositionView {
+  /** Stable across polls: "binance:BTCUSDT", "hyperliquid:ETH", "demo:BTC". */
+  readonly id: string
+  readonly venue: VenueId
+  /** Where a write would go: "Binance TESTNET", "Hyperliquid", "Binance DEMO". */
+  readonly venueLabel: string
+  /** Short safety badge for the lens: "TESTNET", "READ-ONLY", "DEMO". */
+  readonly badge: string
+  /** Only Binance testnet and the DEMO venue take orders. Hyperliquid is read-only. */
+  readonly writable: boolean
+  readonly symbol: string
+  readonly quote: string
+  readonly side: Side
+  readonly size: number
+  readonly sizeText: string
+  readonly entryPrice: number | null
+  readonly markPrice: number
+  readonly pnl: number | null
+  readonly pnlPct: number | null
+  /** "entry": against the entry price; "session": since this trading session started. */
+  readonly pnlBasis: 'entry' | 'session' | null
+  readonly leverage: number | null
+  /** "spot" for Binance spot holdings (the fallback), "cross" or "isolated" for perps. */
+  readonly marginMode: 'spot' | 'cross' | 'isolated'
+  readonly marginUsed: number | null
+  readonly risk: RiskLine
+  /** Your open stop and take profit, when the venue reports them (Binance, DEMO). */
+  readonly stopPrice: number | null
+  readonly takeProfitPrice: number | null
+  readonly spark: Sparkline | null
+}
+
+export interface SourceStatus {
+  readonly venue: VenueId
+  readonly label: string
+  readonly configured: boolean
+  readonly ok: boolean
+  /** Plain words for the lens and the phone page; never contains a secret. */
+  readonly message: string | null
+}
+
+export type Corner = 'pnl' | 'risk'
+
+export interface Settings {
+  /** Alert when the risk line is this close, in percent of the price. */
+  readonly thresholdPct: number
+  /** Largest order Risk will place, in quote currency (USDT). */
+  readonly capUsd: number
+  /** Hyperliquid address set on the phone page; null falls back to HYPERLIQUID_ADDRESS. */
+  readonly hlAddress: string | null
+  /** What the quiet page shows in its corner. */
+  readonly corner: Corner
+}
+
+export interface PositionsResponse {
+  readonly positions: readonly PositionView[]
+  readonly sources: readonly SourceStatus[]
+  readonly settings: Settings
+  readonly demo: boolean
+  readonly serverTime: number
+}
+
+export type Intent =
+  | { readonly kind: 'close'; readonly fraction: number }
+  | { readonly kind: 'stop'; readonly price: number }
+  | { readonly kind: 'takeProfit'; readonly price: number }
+  | { readonly kind: 'cancel' }
+
+/** What the lens shows on the confirm card. Plain words, Trust Wallet style. */
+export interface PlanView {
+  readonly id: string
+  readonly positionId: string
+  readonly kind: 'close' | 'stop' | 'takeProfit'
+  readonly venueLabel: string
+  readonly badge: string
+  /** "Close 0.125 BTC long on TESTNET?" */
+  readonly question: string
+  /** "Market sell · reduce-only · ~7,700 USDT" */
+  readonly detail: string
+  /** "Cancels your stop at 58,850 first", or null. */
+  readonly note: string | null
+  /** The size cap this plan was checked against, shown on the card. */
+  readonly capUsd: number
+  readonly quote: string
+  readonly expiresAt: number
+}
+
+export type Interpretation =
+  | { readonly kind: 'plan'; readonly heard: string | null; readonly plan: PlanView }
+  /** Unclear: ask again. */
+  | { readonly kind: 'ask'; readonly heard: string | null; readonly message: string }
+  /** Clear but not allowed (read-only, cap, too small). */
+  | { readonly kind: 'refused'; readonly heard: string | null; readonly message: string }
+  | { readonly kind: 'cancelled'; readonly heard: string | null }
+
+/** A stop or take profit Margin set again after a partial close, or could not. */
+export interface ProtectionResult {
+  readonly kind: 'stop' | 'takeProfit'
+  readonly stopPrice: number
+  readonly quantity: string
+  readonly ok: boolean
+}
+
+export type ExecResult =
+  | {
+      readonly kind: 'filled'
+      readonly side: 'BUY' | 'SELL'
+      readonly quantity: string
+      readonly symbol: string
+      readonly avgPrice: number
+      readonly notional: number
+      readonly quote: string
+      readonly venueLabel: string
+      /** Protective orders placed again for what stays open (spot close half); empty when none were touched. */
+      readonly protection: readonly ProtectionResult[]
+    }
+  | { readonly kind: 'set'; readonly what: 'stop' | 'takeProfit'; readonly stopPrice: number; readonly quantity: string; readonly symbol: string; readonly venueLabel: string }
+
+export interface ActionEntry {
+  readonly at: number
+  /** "voice", "menu", "alert". */
+  readonly source: string
+  readonly text: string
+  readonly result: string
+}
+
+export interface SetupStatus {
+  readonly binance: { readonly configured: boolean; readonly market: 'futures' | 'spot'; readonly ok: boolean | null; readonly message: string | null; readonly host: string }
+  readonly hyperliquid: { readonly address: string | null; readonly from: 'phone' | 'env' | null; readonly ok: boolean | null; readonly message: string | null }
+  readonly openrouter: { readonly configured: boolean }
+  readonly symbols: readonly string[]
+  readonly capMaxUsd: number
+  readonly settings: Settings
+}

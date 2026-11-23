@@ -1,0 +1,29 @@
+{
+  "package_id": "ai.forgewise.risk",
+  "edition": "202601",
+  "name": "Margin",
+  "author": "Forgewise",
+  "version": "0.1.0",
+  "min_app_version": "2.2.10",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "tagline": "A trading session on the lens, testnet",
+  "description": "A trading session on the lens: one position, distance to liquidation, a 2% alert, and a voice command you confirm with one tap. Binance USD-M futures testnet orders (reduce-only, capped) and Hyperliquid read-only.",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Talks only to the Margin server, which reads Binance testnet and Hyperliquid and transcribes your voice command.",
+      "whitelist": [
+        "https://headsup-margin.vercel.app",
+        "http://localhost:8792"
+      ]
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Records one short spoken command (at most 5 seconds) after you tap or choose Speak a command. The audio is transcribed on the Margin server and not stored."
+    }
+  ],
+  "supported_languages": [
+    "en"
+  ]
+}

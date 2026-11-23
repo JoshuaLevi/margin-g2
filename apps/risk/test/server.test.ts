@@ -1,0 +1,244 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createOpenRouter, type OpenRouter } from '@headsup/server/openrouter'
+import { memoryStore } from '@headsup/server/store'
+import { pcmToWav } from '@headsup/core/audio/wav'
+import type { ExecResult, Interpretation, PositionsResponse, SetupStatus } from '../shared/types'
+import { createApp } from '../server/app'
+import { fakeHttp } from './fake-http'
+import { futuresRoutes, HL_ADDRESS, hlRoutes, NOW, spotRoutes } from './fixtures'
+
+const SECRET_ENV = {
+  BINANCE_TESTNET_API_KEY: 'test-api-key-1234567890',
+  BINANCE_TESTNET_API_SECRET: 'test-api-secret-0987654321',
+  OPENROUTER_API_KEY: 'test-openrouter-key-abcdef',
+}
+
+function fakeAi(transcript: string): OpenRouter {
+  return { transcribe: async () => ({ ok: true, text: transcript }), chat: async () => ({ ok: true, text: '{"action":"none"}' }) }
+}
+
+async function setup(options: { env?: Record<string, string>; ai?: OpenRouter | null; routes?: Record<string, never> } = {}) {
+  let clock = NOW
+  const http = fakeHttp({ ...spotRoutes(), ...futuresRoutes(), ...futuresRoutes({}, 'testnet.binancefuture.com'), ...hlRoutes(), ...(options.routes ?? {}) })
+  let n = 0
+  const app = createApp({ store: memoryStore(), env: options.env ?? {}, now: () => clock, fetch: http.fetch, openrouter: options.ai === undefined ? null : options.ai, newId: () => `plan${++n}` })
+  const { secret } = (await (await app.request('/api/devices', { method: 'POST' })).json()) as { secret: string }
+  const auth = { Authorization: `Bearer ${secret}` }
+  const get = async <T>(path: string) => (await app.request(path, { headers: auth })).json() as Promise<T>
+  const send = (path: string, body: unknown, method = 'POST') => app.request(path, { method, headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const post = async <T>(path: string, body: unknown) => (await send(path, body)).json() as Promise<T>
+  return { app, http, auth, get, post, send, advance: (ms: number) => (clock += ms) }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('server basics', () => {
+  it('answers health, registers a device and knows it by its secret', async () => {
+    const app = createApp({ store: memoryStore(), env: {}, now: () => 0 })
+    expect((await app.request('/api/health')).status).toBe(200)
+    const { secret } = (await (await app.request('/api/devices', { method: 'POST' })).json()) as { secret: string }
+    expect((await app.request('/api/me/status')).status).toBe(401)
+    expect((await app.request('/api/me/status', { headers: { Authorization: `Bearer ${secret}` } })).status).toBe(200)
+    expect((await app.request('/api/me/positions')).status).toBe(401)
+  })
+})
+
+describe('DEMO: the whole flow without keys', () => {
+  it('drifts, plans close half, fills it on the made-up venue and logs it', async () => {
+    const s = await setup()
+    await s.post('/api/me/session?demo=1', {})
+    const first = await s.get<PositionsResponse>('/api/me/positions?demo=1')
+    expect(first.demo).toBe(true)
+    expect(first.positions.map((p) => `${p.id} ${p.badge}`)).toEqual(['demo:BTC DEMO', 'demo:ETH DEMO READ-ONLY'])
+    const startDistance = first.positions[0]!.risk.distance!
+    s.advance(25_000)
+    const later = await s.get<PositionsResponse>('/api/me/positions?demo=1')
+    expect(later.positions[0]!.risk.distance!).toBeLessThan(0.02)
+    expect(startDistance).toBeGreaterThan(0.04)
+
+    const plan = await s.post<Interpretation>('/api/me/plan?demo=1', { positionId: 'demo:BTC', intent: { kind: 'close', fraction: 0.5 }, source: 'alert' })
+    expect(plan).toMatchObject({ kind: 'plan', plan: { question: 'Close 0.075 BTC long on DEMO?', badge: 'DEMO' } })
+    if (plan.kind !== 'plan') return
+    const filled = (await s.post<{ ok: boolean; result: ExecResult }>('/api/me/orders', { planId: plan.plan.id })).result
+    expect(filled).toMatchObject({ kind: 'filled', quantity: '0.075', symbol: 'BTC', venueLabel: 'Binance DEMO' })
+    expect((await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions[0]!.size).toBe(0.075)
+    const { actions } = await s.get<{ actions: Array<{ result: string; source: string }> }>('/api/me/actions')
+    expect(actions[0]).toMatchObject({ source: 'alert', result: expect.stringMatching(/^filled 0.075 BTC at/) })
+    // Nothing left the server in DEMO mode.
+    expect(s.http.calls).toHaveLength(0)
+  })
+
+  it('reads a typed (scripted) voice command with the real parser and refuses the read-only one', async () => {
+    const s = await setup()
+    const stop = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:BTC', text: 'stop at 60,000' })
+    expect(stop).toMatchObject({ kind: 'plan', heard: 'stop at 60,000', plan: { kind: 'stop', question: 'Stop at 60,000 for 0.15 BTC on DEMO?' } })
+    if (stop.kind === 'plan') expect((await s.post<{ result: ExecResult }>('/api/me/orders', { planId: stop.plan.id })).result).toMatchObject({ kind: 'set', what: 'stop', stopPrice: 60_000 })
+    const eth = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:ETH', text: 'close all' })
+    expect(eth).toMatchObject({ kind: 'refused', message: expect.stringMatching(/read-only/) })
+    const unclear = await s.post<Interpretation>('/api/me/command?demo=1', { positionId: 'demo:BTC', text: 'buy the dip' })
+    expect(unclear).toMatchObject({ kind: 'ask' })
+  })
+})
+
+describe('one card, one order', () => {
+  it('two confirms of the same plan at the same moment send one order', async () => {
+    const s = await setup()
+    const plan = await s.post<Interpretation>('/api/me/plan?demo=1', { positionId: 'demo:BTC', intent: { kind: 'close', fraction: 0.5 } })
+    if (plan.kind !== 'plan') throw new Error(plan.kind)
+    const [a, b] = await Promise.all([s.send('/api/me/orders', { planId: plan.plan.id }), s.send('/api/me/orders', { planId: plan.plan.id })])
+    // The second one is either still in flight (409) or finds the plan used up (404).
+    expect([a.status, b.status].filter((x) => x === 200)).toHaveLength(1)
+    expect([a.status, b.status].filter((x) => x === 409 || x === 404)).toHaveLength(1)
+    expect((await s.get<PositionsResponse>('/api/me/positions?demo=1')).positions[0]!.size).toBe(0.075)
+  })
+})
+
+describe('real path: Binance USD-M futures testnet (default) and Hyperliquid', () => {
+  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS }
+
+  it('shows futures positions with leverage and liquidation next to Hyperliquid, all on testnet hosts', async () => {
+    const s = await setup({ env })
+    const body = await s.get<PositionsResponse>('/api/me/positions')
+    expect(body.sources.map((x) => `${x.venue}:${x.ok}`)).toEqual(['binance:true', 'hyperliquid:true'])
+    expect(body.positions.map((p) => p.id)).toEqual(['binance:BTCUSDT', 'binance:ETHUSDT', 'hyperliquid:BTC', 'hyperliquid:ETH', 'hyperliquid:SOL'])
+    expect(body.positions[0]).toMatchObject({ leverage: 20, pnlBasis: 'entry', badge: 'TESTNET', risk: { kind: 'liq', price: 59_100 }, stopPrice: 59_500 })
+    expect(s.http.calls.filter((c) => c.url.pathname.startsWith('/fapi')).every((c) => c.url.host === 'demo-fapi.binance.com')).toBe(true)
+  })
+
+  it('voice "stop at 60,000" becomes a STOP_MARKET algo order on the futures testnet after Yes', async () => {
+    // 0.25 BTC at 60,000 is 15,000 USDT: over the default 10,000 cap, so this test raises it.
+    const s = await setup({ env: { ...env, RISK_MAX_ORDER_USD: '50000' }, ai: fakeAi('Stop at 60,000.') })
+    const heard = (await (await s.app.request('/api/me/voice?position=binance:BTCUSDT', { method: 'POST', headers: { ...s.auth, 'Content-Type': 'audio/wav' }, body: pcmToWav(new Uint8Array(32_000)) as BodyInit })).json()) as Interpretation
+    expect(heard).toMatchObject({ kind: 'plan', plan: { question: 'Stop at 60,000 for 0.25 BTC on TESTNET?', note: 'Replaces your stop at 59,500' } })
+    if (heard.kind !== 'plan') return
+    expect((await s.post<{ ok: boolean; result: ExecResult }>('/api/me/orders', { planId: heard.plan.id })).result).toMatchObject({ kind: 'set', what: 'stop', stopPrice: 60_000 })
+    const writes = s.http.calls.filter((c) => c.method !== 'GET' && c.url.host !== 'api.hyperliquid.xyz')
+    expect(writes.map((c) => `${c.method} ${c.url.host}${c.url.pathname} ${c.url.searchParams.get('type') ?? ''}`)).toEqual(['DELETE demo-fapi.binance.com/fapi/v1/algoOrder ', 'POST demo-fapi.binance.com/fapi/v1/algoOrder STOP_MARKET'])
+  })
+
+  it('BINANCE_FUTURES_HOST=testnet uses testnet.binancefuture.com; an unknown value stops the server at start', async () => {
+    const s = await setup({ env: { ...env, BINANCE_FUTURES_HOST: 'testnet' } })
+    await s.get<PositionsResponse>('/api/me/positions')
+    expect(s.http.calls.filter((c) => c.url.pathname.startsWith('/fapi')).every((c) => c.url.host === 'testnet.binancefuture.com')).toBe(true)
+    expect(() => createApp({ store: memoryStore(), env: { ...env, BINANCE_FUTURES_HOST: 'fapi.binance.com' }, now: () => NOW })).toThrow(/not a Binance testnet/)
+  })
+})
+
+describe('real path: Binance spot testnet fallback (BINANCE_MARKET=spot) and Hyperliquid', () => {
+  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS, BINANCE_MARKET: 'spot' }
+
+  it('merges Binance and Hyperliquid positions, with session PnL where the entry is unknown', async () => {
+    const s = await setup({ env })
+    const body = await s.get<PositionsResponse>('/api/me/positions')
+    expect(body.sources.map((x) => `${x.venue}:${x.ok}`)).toEqual(['binance:true', 'hyperliquid:true'])
+    expect(body.positions.map((p) => p.id)).toEqual(['binance:BTCUSDT', 'binance:ETHUSDT', 'hyperliquid:BTC', 'hyperliquid:ETH', 'hyperliquid:SOL'])
+    const eth = body.positions.find((p) => p.id === 'binance:ETHUSDT')!
+    expect(eth).toMatchObject({ pnlBasis: 'session', pnl: 0 })
+    expect(body.positions[0]).toMatchObject({ pnlBasis: 'entry', badge: 'TESTNET' })
+    expect(body.positions.find((p) => p.id === 'hyperliquid:BTC')).toMatchObject({ badge: 'READ-ONLY', writable: false })
+    expect(body.positions[0]).not.toHaveProperty('trading')
+    // Every Binance call went to the testnet, every Hyperliquid call to the info endpoint.
+    expect(s.http.calls.every((c) => c.url.host === 'testnet.binance.vision' || c.url.toString() === 'https://api.hyperliquid.xyz/info')).toBe(true)
+  })
+
+  it('voice: transcribes, plans, and only the Yes sends a reduce-only order to the testnet', async () => {
+    const s = await setup({ env, ai: fakeAi('Close half.') })
+    const wav = pcmToWav(new Uint8Array(32_000))
+    const heard = (await (await s.app.request('/api/me/voice?position=binance:ETHUSDT', { method: 'POST', headers: { ...s.auth, 'Content-Type': 'audio/wav' }, body: wav as BodyInit })).json()) as Interpretation
+    expect(heard).toMatchObject({ kind: 'plan', heard: 'Close half.', plan: { question: 'Close 1 ETH long on TESTNET?' } })
+    const binancePosts = () => s.http.calls.filter((c) => c.method === 'POST' && c.url.host === 'testnet.binance.vision')
+    expect(binancePosts()).toHaveLength(0)
+    if (heard.kind !== 'plan') return
+    const res = await s.post<{ ok: boolean; result: ExecResult }>('/api/me/orders', { planId: heard.plan.id })
+    expect(res.ok).toBe(true)
+    const order = binancePosts()[0]!
+    expect(order.url.host).toBe('testnet.binance.vision')
+    expect(order.url.searchParams.get('side')).toBe('SELL')
+    expect(order.url.searchParams.get('quantity')).toBe('1.0000')
+    // The plan is single use.
+    expect((await s.send('/api/me/orders', { planId: heard.plan.id })).status).toBe(404)
+  })
+
+  it('voice close half with a stop on every coin: the card says the stop moves, and it is set again on the rest', async () => {
+    const routes = {
+      'GET testnet.binance.vision/api/v3/account': () => ({ canTrade: true, balances: [{ asset: 'BTC', free: '0.00000000', locked: '0.50000000' }, { asset: 'USDT', free: '10000.00000000', locked: '0.00000000' }] }),
+      'GET testnet.binance.vision/api/v3/openOrders': (c: { url: URL }) => (c.url.searchParams.get('symbol') === 'BTCUSDT' ? [{ symbol: 'BTCUSDT', orderId: 4242, side: 'SELL', type: 'STOP_LOSS', stopPrice: '57000.00000000', origQty: '0.50000000', executedQty: '0.00000000', status: 'NEW' }] : []),
+    } as unknown as Record<string, never>
+    const s = await setup({ env: { ...env, RISK_MAX_ORDER_USD: '50000' }, ai: fakeAi('Close half.'), routes })
+    const heard = (await (await s.app.request('/api/me/voice?position=binance:BTCUSDT', { method: 'POST', headers: { ...s.auth, 'Content-Type': 'audio/wav' }, body: pcmToWav(new Uint8Array(32_000)) as BodyInit })).json()) as Interpretation
+    expect(heard).toMatchObject({ kind: 'plan', plan: { question: 'Close 0.25 BTC long on TESTNET?', note: '0.25 BTC left · stop 57,000 covers it' } })
+    if (heard.kind !== 'plan') return
+    const res = await s.post<{ ok: boolean; result: ExecResult }>('/api/me/orders', { planId: heard.plan.id })
+    expect(res.result).toMatchObject({ kind: 'filled', protection: [{ kind: 'stop', stopPrice: 57_000, quantity: '0.25000', ok: true }] })
+    const writes = s.http.calls.filter((c) => c.method !== 'GET' && c.url.host === 'testnet.binance.vision')
+    expect(writes.map((c) => `${c.method} ${c.url.searchParams.get('type') ?? c.url.searchParams.get('orderId')} ${c.url.searchParams.get('quantity') ?? ''}`.trim())).toEqual(['DELETE 4242', 'POST MARKET 0.25000', 'POST STOP_LOSS 0.25000'])
+    const { actions } = await s.get<{ actions: Array<{ result: string }> }>('/api/me/actions')
+    expect(actions[0]!.result).toMatch(/^filled 0.25000 BTC at .*; stop 57000 set again on 0.25000$/)
+  })
+
+  it("voice: silence is Didn't catch that, with no model call and no plan", async () => {
+    const fetcher = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Close all.' } }] }) }))
+    const s = await setup({ env, ai: createOpenRouter('test-key', fetcher) })
+    const res = await s.app.request('/api/me/voice?position=binance:ETHUSDT', { method: 'POST', headers: { ...s.auth, 'Content-Type': 'audio/wav' }, body: pcmToWav(new Uint8Array(32_000)) as BodyInit })
+    expect(await res.json()).toEqual({ kind: 'ask', heard: null, message: "Didn't catch that. Tap to try again." })
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('refuses Hyperliquid writes, plans over the cap, expired cards and bad audio', async () => {
+    const s = await setup({ env, ai: fakeAi('close all') })
+    expect(await s.post<Interpretation>('/api/me/plan', { positionId: 'hyperliquid:BTC', intent: { kind: 'close', fraction: 1 } })).toMatchObject({ kind: 'refused', message: expect.stringMatching(/read-only/) })
+    await s.send('/api/me/settings', { capUsd: 1_000 }, 'PUT')
+    expect(await s.post<Interpretation>('/api/me/plan', { positionId: 'binance:BTCUSDT', intent: { kind: 'close', fraction: 0.5 } })).toMatchObject({ kind: 'refused', message: expect.stringMatching(/over your cap of 1,000/) })
+    const ok = await s.post<Interpretation>('/api/me/plan', { positionId: 'binance:ETHUSDT', intent: { kind: 'close', fraction: 0.25 } })
+    if (ok.kind !== 'plan') throw new Error(ok.kind)
+    s.advance(60_000)
+    expect((await s.send('/api/me/orders', { planId: ok.plan.id })).status).toBe(409)
+    expect((await s.send('/api/me/orders', { planId: 'nope' })).status).toBe(404)
+    expect((await s.app.request('/api/me/voice', { method: 'POST', headers: s.auth, body: 'hello' })).status).toBe(400)
+    expect(s.http.calls.some((c) => c.method === 'POST' && c.url.host === 'testnet.binance.vision')).toBe(false)
+  })
+
+  it('without an OpenRouter key voice says so and the menu still works', async () => {
+    const s = await setup({ env })
+    const res = (await (await s.app.request('/api/me/voice', { method: 'POST', headers: s.auth, body: pcmToWav(new Uint8Array(100)) as BodyInit })).json()) as Interpretation
+    expect(res).toMatchObject({ kind: 'refused', message: expect.stringMatching(/OPENROUTER_API_KEY/) })
+  })
+
+  it('a Binance failure is a status in plain words, and Hyperliquid still shows', async () => {
+    const s = await setup({ env, routes: { 'GET testnet.binance.vision/api/v3/account': (() => ({ status: 500, body: { code: -1000, msg: 'An unknown error occurred while processing the request.' } })) as never } })
+    const body = await s.get<PositionsResponse>('/api/me/positions')
+    expect(body.sources[0]).toMatchObject({ venue: 'binance', ok: false, message: 'Binance testnet said: An unknown error occurred while processing the request.' })
+    expect(body.positions.every((p) => p.venue === 'hyperliquid')).toBe(true)
+  })
+})
+
+describe('settings, setup and secrets', () => {
+  it('validates settings and uses the phone address before HYPERLIQUID_ADDRESS', async () => {
+    const s = await setup({ env: { RISK_MAX_ORDER_USD: '5000' } })
+    expect((await s.send('/api/me/settings', { thresholdPct: 0.1 }, 'PUT')).status).toBe(422)
+    expect((await s.send('/api/me/settings', { capUsd: 6000 }, 'PUT')).status).toBe(422)
+    expect((await s.send('/api/me/settings', { hlAddress: 'nope' }, 'PUT')).status).toBe(422)
+    expect((await s.send('/api/me/settings', { corner: 'moon' }, 'PUT')).status).toBe(422)
+    const saved = (await (await s.send('/api/me/settings', { thresholdPct: 3, capUsd: 2500, hlAddress: HL_ADDRESS, corner: 'risk' }, 'PUT')).json()) as { settings: unknown }
+    expect(saved.settings).toEqual({ thresholdPct: 3, capUsd: 2500, hlAddress: HL_ADDRESS, corner: 'risk' })
+    const body = await s.get<PositionsResponse>('/api/me/positions')
+    expect(body.settings.thresholdPct).toBe(3)
+    expect(body.sources.find((x) => x.venue === 'binance')).toMatchObject({ configured: false, message: 'Add the Binance futures testnet keys on the server (SETUP.md)' })
+    expect(body.sources.find((x) => x.venue === 'hyperliquid')).toMatchObject({ configured: true, ok: true })
+  })
+
+  it('setup reports what is set and never a secret value, also not in logs', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const s = await setup({ env: { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS }, ai: fakeAi('x') })
+    const res = await s.app.request('/api/me/setup', { headers: s.auth })
+    const text = await res.text()
+    const body = JSON.parse(text) as SetupStatus
+    expect(body.binance).toMatchObject({ configured: true, market: 'futures', ok: true, host: 'demo-fapi.binance.com' })
+    expect(body.hyperliquid).toMatchObject({ address: HL_ADDRESS, from: 'env', ok: true })
+    expect(body.openrouter.configured).toBe(true)
+    for (const value of Object.values(SECRET_ENV)) {
+      expect(text).not.toContain(value)
+      for (const call of errors.mock.calls) expect(JSON.stringify(call)).not.toContain(value)
+    }
+  })
+})

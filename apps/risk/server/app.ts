@@ -1,0 +1,331 @@
+// Risk backend: one Hono app, run locally by server/dev.ts and on Vercel by server/vercel-entry.ts.
+// Keys stay here. The glasses ask for positions, send a command (voice, text or a menu
+// action), get a confirm card back, and only a Yes on the lens executes the stored plan.
+import { Hono, type Context } from 'hono'
+import { ACCESS_NEEDED, accessRoutes, createAccessGate, limitNewDevices, requireAccess, type AccessVars } from '@headsup/server/access'
+import { glassesCors, jsonError, requireDevice, type DeviceVars } from '@headsup/server/http'
+import { createOpenRouter, NOTHING_HEARD, type OpenRouter } from '@headsup/server/openrouter'
+import { createPairing, randomToken } from '@headsup/server/pairing'
+import type { Store } from '@headsup/server/store'
+import { APP_NAME } from '../shared/brand'
+import { describeIntent, validIntent, type Parsed } from '../shared/commands'
+import { movePct, pnlBetween } from '../shared/risk'
+import type { ExecResult, Interpretation, PositionView, PositionsResponse, ProtectionResult, SetupStatus, SourceStatus } from '../shared/types'
+import { BinanceError, createBinanceClient, defaultFetch, type BinanceKeys, type HttpFetch } from './binance/client'
+import { createFuturesVenue } from './binance/futures'
+import { FUTURES_TESTNET_REST, futuresHost, NotTestnetError, SPOT_TESTNET_REST } from './binance/guard'
+import { createSpotVenue, DEFAULT_SYMBOLS } from './binance/spot'
+import { createDemoVenue, resetDemo } from './demo'
+import { createHyperliquidVenue, isAddress } from './hyperliquid'
+import { interpret } from './interpret'
+import { planFor, recheck, type StoredPlan } from './planner'
+import { applySettings, capMaxFromEnv, loadSession, loadSettings, logAction, recentActions, saveSession, saveSettings, startSession } from './settings'
+import { toView, type Venue, type VenuePosition } from './venues'
+
+type Vars = DeviceVars & AccessVars
+
+export interface ServerDeps {
+  readonly store: Store
+  readonly env: Readonly<Record<string, string | undefined>>
+  readonly now: () => number
+  /** Binance and Hyperliquid HTTP; tests pass a fake. */
+  readonly fetch?: HttpFetch
+  /** Tests pass a fake; null means voice is off. Default: from OPENROUTER_API_KEY. */
+  readonly openrouter?: OpenRouter | null
+  readonly newId?: () => string
+}
+
+const MAX_AUDIO_BYTES = 1_000_000
+const ORDERS_PER_MINUTE = 10
+const COMMANDS_PER_MINUTE = 30
+const TRANSCRIBE_HINT = 'Short trading commands such as "close half", "close all", "stop at 58,500", "take profit at 64,000". Write numbers as digits.'
+
+/** "; stop 57000 set again on 0.25" for the actions log, so the phone page shows what protects the rest. */
+export function protectionLog(protection: readonly ProtectionResult[]): string {
+  return protection.map((p) => `; ${p.kind === 'stop' ? 'stop' : 'take profit'} ${p.stopPrice} ${p.ok ? `set again on ${p.quantity}` : 'NOT set again'}`).join('')
+}
+
+export function parseSymbols(raw: string | undefined): string[] {
+  const list = (raw ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9]{5,20}$/.test(s))
+  return list.length > 0 ? list : [...DEFAULT_SYMBOLS]
+}
+
+export type BinanceMarket = 'futures' | 'spot'
+
+/** BINANCE_MARKET: "futures" (default: positions, leverage, liquidation) or "spot" (the fallback). */
+export function binanceMarket(raw: string | undefined): BinanceMarket {
+  return (raw ?? '').trim().toLowerCase() === 'spot' ? 'spot' : 'futures'
+}
+
+/** The testnet REST origin for this configuration. Both choices are testnets; nothing else exists. */
+export function binanceBase(env: ServerDeps['env']): string {
+  return binanceMarket(env.BINANCE_MARKET) === 'spot' ? SPOT_TESTNET_REST : FUTURES_TESTNET_REST[futuresHost(env.BINANCE_FUTURES_HOST)]
+}
+
+export function createBinanceVenue(env: ServerDeps['env'], keys: BinanceKeys, http: HttpFetch, now: () => number): Venue {
+  const market = binanceMarket(env.BINANCE_MARKET)
+  const client = createBinanceClient({ keys, base: binanceBase(env), timePath: market === 'spot' ? '/api/v3/time' : '/fapi/v1/time', fetch: http, now })
+  return market === 'spot' ? createSpotVenue({ client, symbols: parseSymbols(env.BINANCE_SYMBOLS), now }) : createFuturesVenue({ client, now })
+}
+
+export function createApp(deps: ServerDeps) {
+  const { store, env, now } = deps
+  const http = deps.fetch ?? defaultFetch
+  const pairing = createPairing(store)
+  const newId = deps.newId ?? (() => randomToken(8))
+  const extraOrigins = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  const capMax = capMaxFromEnv(env.RISK_MAX_ORDER_USD)
+  const symbols = parseSymbols(env.BINANCE_SYMBOLS)
+  const apiKey = env.BINANCE_TESTNET_API_KEY?.trim()
+  const apiSecret = env.BINANCE_TESTNET_API_SECRET?.trim()
+  const market = binanceMarket(env.BINANCE_MARKET)
+  const binance: Venue | null = apiKey && apiSecret ? createBinanceVenue(env, { apiKey, apiSecret }, http, now) : null
+  const orKey = env.OPENROUTER_API_KEY?.trim()
+  const ai: OpenRouter | null = deps.openrouter !== undefined ? deps.openrouter : orKey ? createOpenRouter(orKey, undefined, APP_NAME) : null
+
+  const inFlight = new Set<string>()
+  const gate = createAccessGate(store, env, now)
+  const isDemo = (c: Context): boolean => c.req.query('demo') === '1'
+  const app = new Hono<{ Variables: Vars }>()
+  app.use('*', glassesCors(extraOrigins))
+  app.get('/api/health', (c) => c.json({ ok: true, app: 'risk', name: APP_NAME, access: gate.health() }))
+  app.post('/api/devices', limitNewDevices(store, now), async (c) => c.json(await pairing.register(now())))
+  app.use('/api/me/*', requireDevice(pairing))
+  // Keys and user data need an admitted device. DEMO (?demo=1) also runs without one, on the
+  // made-up venue only: such a request is marked 'demo' and never reaches Binance, Hyperliquid or OpenRouter.
+  app.use('/api/me/*', requireAccess(gate, { demo: isDemo }))
+  app.route('/', accessRoutes(gate))
+  app.get('/api/me/status', (c) => c.json({ ok: true, device: c.get('device').id }))
+
+  const deviceOf = (c: Context<{ Variables: Vars }>): string => c.get('device').id
+  /** False for a DEMO request from a device without the access code. */
+  const trusted = (c: Context<{ Variables: Vars }>): boolean => c.get('access') !== 'demo'
+
+  async function hlAddress(deviceId: string): Promise<{ address: string | null; from: 'phone' | 'env' | null }> {
+    const settings = await loadSettings(store, deviceId, capMax)
+    if (settings.hlAddress) return { address: settings.hlAddress, from: 'phone' }
+    const fromEnv = env.HYPERLIQUID_ADDRESS?.trim()
+    return isAddress(fromEnv) ? { address: fromEnv, from: 'env' } : { address: null, from: null }
+  }
+
+  /** The venues this request can see, plus statuses for the ones that are not set up. */
+  async function venuesFor(deviceId: string, demo: boolean): Promise<{ venues: Venue[]; missing: SourceStatus[] }> {
+    if (demo) return { venues: [createDemoVenue(store, deviceId, now)], missing: [] }
+    const venues: Venue[] = []
+    const missing: SourceStatus[] = []
+    if (binance) venues.push(binance)
+    else missing.push({ venue: 'binance', label: 'Binance TESTNET', configured: false, ok: false, message: `Add the Binance ${market} testnet keys on the server (SETUP.md)` })
+    const { address } = await hlAddress(deviceId)
+    if (address) venues.push(createHyperliquidVenue({ address, fetch: http, now }))
+    else missing.push({ venue: 'hyperliquid', label: 'Hyperliquid', configured: false, ok: false, message: 'Add a Hyperliquid address on the phone page' })
+    return { venues, missing }
+  }
+
+  async function collect(deviceId: string, demo: boolean): Promise<{ positions: VenuePosition[]; sources: SourceStatus[] }> {
+    const { venues, missing } = await venuesFor(deviceId, demo)
+    const snaps = await Promise.all(venues.map((v) => v.snapshot()))
+    return { positions: snaps.flatMap((s) => s.positions), sources: [...snaps.map((s) => s.status), ...missing] }
+  }
+
+  /** PnL against the entry where the venue knows it, otherwise since the session started. */
+  async function withPnl(deviceId: string, positions: readonly VenuePosition[]): Promise<PositionView[]> {
+    const session = await loadSession(store, deviceId, now())
+    const baseline = { ...session.baseline }
+    let changed = false
+    const views = positions.map((p) => {
+      if (p.pnl !== null) return toView(p, { pnl: p.pnl, pnlPct: p.pnlPct, pnlBasis: 'entry' })
+      if (baseline[p.id] === undefined) {
+        baseline[p.id] = p.markPrice
+        changed = true
+      }
+      const from = baseline[p.id]!
+      return toView(p, { pnl: pnlBetween(p.side, p.size, from, p.markPrice), pnlPct: movePct(p.side, from, p.markPrice), pnlBasis: 'session' })
+    })
+    if (changed) await saveSession(store, deviceId, { ...session, baseline })
+    return views
+  }
+
+  async function rateLimited(key: string, limit: number): Promise<boolean> {
+    const at = now()
+    const recent = ((await store.get<number[]>(key)) ?? []).filter((t) => at - t < 60_000)
+    if (recent.length >= limit) return true
+    await store.set(key, [...recent, at])
+    return false
+  }
+
+  app.get('/api/me/positions', async (c) => {
+    const deviceId = deviceOf(c)
+    const demo = isDemo(c)
+    const [{ positions, sources }, settings] = await Promise.all([collect(deviceId, demo), loadSettings(store, deviceId, capMax)])
+    const body: PositionsResponse = { positions: await withPnl(deviceId, positions), sources, settings, demo, serverTime: now() }
+    return c.json(body)
+  })
+
+  app.post('/api/me/session', async (c) => {
+    const deviceId = deviceOf(c)
+    const session = await startSession(store, deviceId, now())
+    if (isDemo(c)) await resetDemo(store, deviceId, now())
+    return c.json({ ok: true, startedAt: session.startedAt })
+  })
+
+  app.get('/api/me/settings', async (c) => c.json({ ok: true, settings: await loadSettings(store, deviceOf(c), capMax), capMaxUsd: capMax }))
+  app.put('/api/me/settings', async (c) => {
+    const deviceId = deviceOf(c)
+    const result = applySettings(await loadSettings(store, deviceId, capMax), await c.req.json().catch(() => null), capMax)
+    if (!result.ok) return jsonError(c, 422, result.error)
+    await saveSettings(store, deviceId, result.settings)
+    return c.json({ ok: true, settings: result.settings })
+  })
+
+  app.get('/api/me/actions', async (c) => c.json({ ok: true, actions: await recentActions(store, deviceOf(c)) }))
+
+  app.get('/api/me/setup', async (c) => {
+    const deviceId = deviceOf(c)
+    const settings = await loadSettings(store, deviceId, capMax)
+    // Without the access code: no live check and not the server's own address, only this device's setting.
+    const live = trusted(c)
+    const hl = live ? await hlAddress(deviceId) : { address: settings.hlAddress, from: settings.hlAddress ? ('phone' as const) : null }
+    const [binanceSnap, hlSnap] = await Promise.all([
+      binance && live ? binance.snapshot() : Promise.resolve(null),
+      hl.address && live ? createHyperliquidVenue({ address: hl.address, fetch: http, now }).snapshot() : Promise.resolve(null),
+    ])
+    const body: SetupStatus = {
+      binance: { configured: binance !== null, market, ok: binanceSnap ? binanceSnap.status.ok : null, message: binanceSnap?.status.message ?? null, host: new URL(binanceBase(env)).host },
+      hyperliquid: { address: hl.address, from: hl.from, ok: hlSnap ? hlSnap.status.ok : null, message: hlSnap?.status.message ?? null },
+      openrouter: { configured: ai !== null },
+      symbols: market === 'spot' ? symbols : [],
+      capMaxUsd: capMax,
+      settings,
+    }
+    return c.json(body)
+  })
+
+  /** A reading of a command -> a confirm card, a question, or a refusal. Everything is logged. */
+  async function toInterpretation(deviceId: string, demo: boolean, positionId: string, read: Parsed, source: string, heard: string | null): Promise<Interpretation> {
+    const log = (result: string) => logAction(store, deviceId, { at: now(), source, text: heard ? `"${heard}"` : read.ok ? describeIntent(read.intent) : '-', result })
+    if (!read.ok) {
+      await log(`asked again: ${read.message}`)
+      return { kind: 'ask', heard, message: read.message }
+    }
+    const { positions } = await collect(deviceId, demo)
+    const named = read.symbol ? positions.filter((p) => p.symbol === read.symbol) : []
+    const position = named.find((p) => p.writable) ?? named[0] ?? positions.find((p) => p.id === positionId)
+    if (!position) {
+      await log('no such position')
+      return { kind: 'refused', heard, message: read.symbol ? `No open ${read.symbol} position.` : 'That position is gone. Swipe to another one.' }
+    }
+    const settings = await loadSettings(store, deviceId, capMax)
+    const outcome = planFor({ intent: read.intent, position, capUsd: settings.capUsd, deviceId, id: newId(), now: now(), source, heard })
+    if (outcome.kind === 'cancelled') {
+      await log('cancelled')
+      return { kind: 'cancelled', heard }
+    }
+    if (outcome.kind !== 'plan') {
+      await log(`${outcome.kind === 'ask' ? 'asked again' : 'refused'}: ${outcome.message}`)
+      return { kind: outcome.kind, heard, message: outcome.message }
+    }
+    await store.set(`plan:${deviceId}:${outcome.plan.id}`, outcome.plan)
+    return { kind: 'plan', heard, plan: outcome.plan.view }
+  }
+
+  app.post('/api/me/plan', async (c) => {
+    const deviceId = deviceOf(c)
+    if (await rateLimited(`rate:cmd:${deviceId}`, COMMANDS_PER_MINUTE)) return jsonError(c, 429, 'Too many commands, wait a moment')
+    const body = (await c.req.json().catch(() => null)) as { positionId?: unknown; intent?: unknown; source?: unknown } | null
+    const intent = validIntent(body?.intent)
+    if (!intent || typeof body?.positionId !== 'string') return jsonError(c, 400, 'send positionId and a valid intent')
+    const source = body.source === 'alert' ? 'alert' : 'menu'
+    return c.json(await toInterpretation(deviceId, isDemo(c), body.positionId, { ok: true, intent, symbol: null }, source, null))
+  })
+
+  app.post('/api/me/command', async (c) => {
+    const deviceId = deviceOf(c)
+    if (await rateLimited(`rate:cmd:${deviceId}`, COMMANDS_PER_MINUTE)) return jsonError(c, 429, 'Too many commands, wait a moment')
+    const body = (await c.req.json().catch(() => null)) as { positionId?: unknown; text?: unknown } | null
+    if (typeof body?.positionId !== 'string' || typeof body.text !== 'string' || body.text.length > 300) return jsonError(c, 400, 'send positionId and text (at most 300 characters)')
+    const { positions } = await collect(deviceId, isDemo(c))
+    const read = await interpret(body.text, positions.map((p) => p.symbol), trusted(c) ? ai : null)
+    return c.json(await toInterpretation(deviceId, isDemo(c), body.positionId, read, 'voice', body.text.trim()))
+  })
+
+  app.post('/api/me/voice', async (c) => {
+    const deviceId = deviceOf(c)
+    const positionId = c.req.query('position') ?? ''
+    if (!ai) return c.json({ kind: 'refused', heard: null, message: 'Voice needs OPENROUTER_API_KEY on the server. The menu has close half and close all.' } satisfies Interpretation)
+    if (!trusted(c)) return c.json({ kind: 'refused', heard: null, message: ACCESS_NEEDED } satisfies Interpretation)
+    if (await rateLimited(`rate:cmd:${deviceId}`, COMMANDS_PER_MINUTE)) return jsonError(c, 429, 'Too many commands, wait a moment')
+    const wav = new Uint8Array(await c.req.arrayBuffer())
+    if (wav.length < 44 || wav.length > MAX_AUDIO_BYTES || String.fromCharCode(...wav.subarray(0, 4)) !== 'RIFF') return jsonError(c, 400, 'send a WAV file of at most 1 MB')
+    const heard = await ai.transcribe(wav, TRANSCRIBE_HINT)
+    // Silence never becomes a command: the lens says so and nothing is planned.
+    if (!heard.ok) return c.json({ kind: 'ask', heard: null, message: heard.nothingHeard ? `${NOTHING_HEARD}. Tap to try again.` : heard.message } satisfies Interpretation)
+    const text = heard.text.trim()
+    const { positions } = await collect(deviceId, isDemo(c))
+    const read = await interpret(text, positions.map((p) => p.symbol), ai)
+    return c.json(await toInterpretation(deviceId, isDemo(c), positionId, read, 'voice', text || null))
+  })
+
+  app.post('/api/me/plans/cancel', async (c) => {
+    const deviceId = deviceOf(c)
+    const body = (await c.req.json().catch(() => null)) as { planId?: unknown; reason?: unknown } | null
+    if (typeof body?.planId !== 'string') return jsonError(c, 400, 'send planId')
+    const plan = await store.get<StoredPlan>(`plan:${deviceId}:${body.planId}`)
+    if (plan) {
+      await store.delete(`plan:${deviceId}:${body.planId}`)
+      await logAction(store, deviceId, { at: now(), source: plan.source, text: plan.view.question, result: body.reason === 'timeout' ? 'not confirmed in time, nothing sent' : 'No on the lens, nothing sent' })
+    }
+    return c.json({ ok: true })
+  })
+
+  app.post('/api/me/orders', async (c) => {
+    const deviceId = deviceOf(c)
+    const body = (await c.req.json().catch(() => null)) as { planId?: unknown } | null
+    if (typeof body?.planId !== 'string') return jsonError(c, 400, 'send planId')
+    const key = `plan:${deviceId}:${body.planId}`
+    // Two requests for the same plan at once: only the first gets past this line.
+    if (inFlight.has(key)) return jsonError(c, 409, 'That order is already being sent.')
+    inFlight.add(key)
+    try {
+      return await executePlan(c, deviceId, key)
+    } finally {
+      inFlight.delete(key)
+    }
+  })
+
+  async function executePlan(c: Context<{ Variables: Vars }>, deviceId: string, key: string) {
+    const plan = await store.get<StoredPlan>(key)
+    if (!plan) return jsonError(c, 404, 'That confirm card expired. Nothing was sent.')
+    // One plan, one order: it is gone before anything is sent, so a double tap cannot repeat it.
+    await store.delete(key)
+    if (plan.expiresAt < now()) return jsonError(c, 409, 'That confirm card expired. Nothing was sent.')
+    if (await rateLimited(`rate:orders:${deviceId}`, ORDERS_PER_MINUTE)) return jsonError(c, 429, 'Too many orders in a minute. Nothing was sent.')
+    if (plan.venue !== 'demo' && !trusted(c)) return jsonError(c, 403, ACCESS_NEEDED)
+    const venue = plan.venue === 'demo' ? createDemoVenue(store, deviceId, now) : plan.venue === 'binance' ? binance : null
+    if (!venue?.execute) return jsonError(c, 403, 'That venue is read-only in Margin. Nothing was sent.')
+    const log = (result: string) => logAction(store, deviceId, { at: now(), source: plan.source, text: plan.view.question, result })
+    try {
+      const snap = await venue.snapshot()
+      if (!snap.status.ok) throw new BinanceError(snap.status.message ?? 'The venue did not answer', 502, null)
+      const settings = await loadSettings(store, deviceId, capMax)
+      const problem = recheck(plan, snap.positions.find((p) => p.id === plan.positionId), settings.capUsd)
+      if (problem) {
+        await log(`not sent: ${problem}`)
+        return jsonError(c, 409, problem)
+      }
+      const result: ExecResult = await venue.execute(plan.action)
+      await log(result.kind === 'filled' ? `filled ${result.quantity} ${result.symbol} at ${result.avgPrice}${protectionLog(result.protection)}` : `set at ${result.stopPrice}`)
+      return c.json({ ok: true, result })
+    } catch (error: unknown) {
+      const message = error instanceof NotTestnetError || error instanceof BinanceError || error instanceof Error ? error.message : 'Order failed'
+      await log(`failed: ${message}`)
+      return jsonError(c, error instanceof NotTestnetError ? 403 : 502, message)
+    }
+  }
+
+  app.notFound((c) => jsonError(c, 404, 'not found'))
+  app.onError((error, c) => {
+    console.error('[risk] server error', error instanceof Error ? error.message : String(error))
+    return jsonError(c, 500, 'server error')
+  })
+  return app
+}

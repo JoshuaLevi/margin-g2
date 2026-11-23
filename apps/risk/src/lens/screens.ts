@@ -1,0 +1,288 @@
+// Every lens page, as a pure function of the session state. Brightness carries the hierarchy:
+// 4 for the one thing, 3 for detail, 2 for context, 1 for hints. The session and alert pages
+// share one skeleton, so a poll or an alert only upgrades texts and never rebuilds.
+import { CELEBRATION } from '@headsup/core/glasses/frames'
+import { captureLayer, image, line } from '@headsup/core/screens/layout'
+import type { Brightness, ContainerSpec, MenuItemSpec, ScreenSpec, TextSpec } from '@headsup/core/screens/spec'
+import { APP_NAME } from '../../shared/brand'
+import { formatAge, formatAmount, formatMoney, formatPct, formatPrice, formatQty, formatSignedMoney, nicePrice } from '../../shared/format'
+import { meterGlyphs } from '../../shared/risk'
+import type { ExecResult, PositionView } from '../../shared/types'
+import { MENU, pageOf, positionsOf, selected, STALE_MS, type Page, type State } from '../session/machine'
+import { alignRight, fits, trimTo } from './fit'
+
+export const SPARK = { x: 328, y: 44, width: 248, height: 84 } as const
+export const BLANK_SPARK = 'spark-none'
+export const FRAME = { x: 24, y: 72, size: 144 } as const
+/** Next's quiet corner: top right, wide enough for a short label ("PnL +3,139", "LIQ 4.2%"). */
+export const CORNER = { x: 400, width: 176 } as const
+/** Distances past 50 % are noise on the lens ("6842%"); they read as far. Edge uses the same rule. */
+export const FAR = 0.5
+/** Frames of the "Filled" ring, one every 160 ms. */
+export const FRAME_MS = 160
+
+export const MENU_ITEMS: readonly MenuItemSpec[] = [
+  { id: MENU.speak, label: 'Speak a command' },
+  { id: MENU.closeHalf, label: 'Close half' },
+  { id: MENU.closeAll, label: 'Close all' },
+  { id: MENU.next, label: 'Next position' },
+  { id: MENU.corner, label: 'Quiet: PnL or LIQ' },
+  { id: MENU.refresh, label: 'Refresh now' },
+]
+
+/** Text that fits its box; an empty string becomes one space (the firmware refuses empty text). */
+function text(id: number, name: string, y: number, content: string, brightness: Brightness, width = 576, x = 0, height = 40): TextSpec {
+  const fitted = content.length === 0 ? ' ' : height > 40 ? content : trimTo(content, width)
+  return { ...line(id, name, y, fitted, brightness, width, x), height }
+}
+
+function page(name: string, containers: readonly ContainerSpec[], menu: readonly MenuItemSpec[] = []): ScreenSpec {
+  return { name, containers: [...containers, captureLayer(containers.length + 1)], menu }
+}
+
+const arrow = (v: number): string => (v < 0 ? '▼' : '▲')
+const demoTag = (s: State): string => (s.demo ? ' · DEMO' : '')
+
+function ageOf(s: State, p: PositionView, now: number): { text: string; stale: boolean } {
+  const at = s.freshAt[p.venue]
+  if (at === undefined) return { text: 'no data yet', stale: true }
+  const age = now - at
+  return { text: formatAge(age), stale: age > STALE_MS }
+}
+
+function headOf(s: State, p: PositionView, alert: boolean): string {
+  const list = positionsOf(s)
+  const index = list.findIndex((x) => x.id === p.id) + 1
+  const lev = p.leverage ? `${p.leverage}x` : 'spot'
+  const badge = s.demo && !p.badge.includes('DEMO') ? `DEMO ${p.badge}` : p.badge
+  return `${alert ? 'ALERT · ' : ''}${p.symbol} ${p.side.toUpperCase()} ${p.sizeText} · ${lev} · ${badge}${list.length > 1 ? ` · ${index}/${list.length}` : ''}`
+}
+
+function pnlText(p: PositionView): string {
+  if (p.pnl === null) return 'PnL not known yet'
+  const money = `${arrow(p.pnl)} ${formatSignedMoney(p.pnl)} ${p.quote}`
+  if (p.pnlBasis === 'session') return `${money} · session`
+  return p.pnlPct === null ? money : `${money} ${formatPct(p.pnlPct, true)}`
+}
+
+const lineWord = (p: PositionView): string => (p.risk.kind === 'stop' ? 'STOP' : 'LIQ')
+const distanceText = (distance: number): string => (distance >= FAR ? `>${FAR * 100}%` : formatPct(distance))
+
+function meterText(p: PositionView): string {
+  if (p.risk.kind === 'none' || p.risk.distance === null) {
+    if (p.marginMode === 'spot') return `No stop set · say "stop at ${formatPrice(nicePrice(p.markPrice * 0.97))}"`
+    return 'No liquidation price'
+  }
+  return `${lineWord(p)} ${meterGlyphs(p.risk.distance)} ${distanceText(p.risk.distance)}`
+}
+
+function detailText(s: State, p: PositionView, now: number): string {
+  const age = ageOf(s, p, now)
+  const source = s.data?.sources.find((x) => x.venue === p.venue)
+  if (s.error) return `Server not answering · data ${age.text}`
+  if (source && !source.ok) return `${source.message ?? `${source.label} failed`} · ${age.text}`
+  const level = p.risk.price !== null ? `${p.risk.kind === 'stop' ? 'Stop' : 'Liq'} ${formatPrice(p.risk.price)}` : null
+  // On futures the stop is not the risk line (liquidation is), so it gets its own part.
+  const stop = p.risk.kind !== 'stop' && p.stopPrice !== null ? `Stop ${formatPrice(p.stopPrice)}` : null
+  const amount = p.marginUsed !== null ? formatAmount(p.marginUsed) : formatAmount(p.size * p.markPrice)
+  const word = p.marginUsed !== null ? 'Margin' : 'Value'
+  const ageText = age.stale ? `STALE ${age.text}` : age.text
+  // Richest first; the first that fits wins, so nothing is cut off with "...".
+  const candidates = [
+    [level, stop, `${word} ${amount} ${p.quote}`, ageText],
+    [level, stop, `${word} ${amount}`, ageText],
+    [level, stop, ageText],
+    [level, `${word} ${amount} ${p.quote}`, ageText],
+  ].map((parts) => parts.filter(Boolean).join(' · '))
+  return candidates.find((c) => fits(c, 576)) ?? candidates[candidates.length - 1]!
+}
+
+function hintText(s: State, p: PositionView, alert: boolean): string {
+  const many = positionsOf(s).length > 1
+  if (alert) return p.writable ? 'Tap: close half (suggested) · Hold: menu' : `Suggested: reduce it on ${p.venueLabel.replace(' DEMO', '')}`
+  if (!p.writable) return `Read-only${many ? ' · Swipe: next' : ''} · Hold: menu`
+  return `Tap: speak${many ? ' · Swipe: next' : ''} · Hold: menu`
+}
+
+/** Session and alert: same skeleton, so switching between them is a text upgrade. */
+function sessionPage(s: State, p: PositionView, alert: boolean, now: number): ScreenSpec {
+  const stale = s.error !== null || ageOf(s, p, now).stale
+  const distance = p.risk.distance ?? 0
+  const hero = alert ? `${lineWord(p)} ${formatPct(distance)} AWAY` : pnlText(p)
+  const price = alert ? (p.pnl === null ? `Mark ${formatPrice(p.markPrice)}` : `${arrow(p.pnl)} ${formatSignedMoney(p.pnl)} ${p.quote}`) : `Mark ${formatPrice(p.markPrice)}`
+  return page(
+    alert ? 'alert' : 'session',
+    [
+      text(1, 'head', 0, headOf(s, p, alert), alert ? 3 : 2),
+      text(2, 'hero', 44, hero, stale ? 3 : 4, 320),
+      image(3, 'spark', SPARK.x, SPARK.y, SPARK.width, SPARK.height, p.spark?.key ?? BLANK_SPARK),
+      text(4, 'price', 88, price, alert ? 3 : 2, 320),
+      text(5, 'meter', 132, meterText(p), alert ? 2 : 3),
+      text(6, 'detail', 176, detailText(s, p, now), stale ? 3 : 2),
+      text(7, 'hint', 248, hintText(s, p, alert), alert ? 3 : 1),
+    ],
+    MENU_ITEMS,
+  )
+}
+
+/** The quiet value with a short label, so it reads on its own: "PnL +3,139", "LIQ 4.2%", "STOP 1.1%". */
+export function cornerValue(s: State, p: PositionView): string {
+  if (s.data?.settings.corner === 'risk') return p.risk.distance === null ? '-' : `${lineWord(p)} ${distanceText(p.risk.distance)}`
+  return p.pnl === null ? '-' : `PnL ${formatSignedMoney(Math.round(p.pnl)).replace(/\.00$/, '')}`
+}
+
+function quietPage(s: State, p: PositionView): ScreenSpec {
+  const parts = [text(1, 'corner', 0, alignRight(trimTo(cornerValue(s, p), CORNER.width), CORNER.width), 2, CORNER.width, CORNER.x)]
+  if (s.demo) parts.push(text(2, 'demo', 248, 'DEMO', 1, 120))
+  return page('quiet', parts, MENU_ITEMS)
+}
+
+function rows(name: string, lines: ReadonlyArray<readonly [string, Brightness]>, hint: string, menu: readonly MenuItemSpec[] = []): ScreenSpec {
+  const ys = [0, 44, 88, 132, 176]
+  const names = ['title', 'l1', 'l2', 'l3', 'l4']
+  const containers = lines.slice(0, 5).map(([content, b], i) => text(i + 1, names[i]!, ys[i]!, content, b))
+  return page(name, [...containers, text(containers.length + 1, 'hint', 248, hint, 1)], menu)
+}
+
+function wrap2(message: string): [string, string] {
+  const words = message.split(' ')
+  let first = ''
+  while (words.length > 0 && trimTo(`${first} ${words[0]}`.trim(), 576) === `${first} ${words[0]}`.trim()) first = `${first} ${words.shift()}`.trim()
+  return [first, words.join(' ')]
+}
+
+function apiHost(): string {
+  try {
+    return new URL((import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8792').host
+  } catch {
+    return 'the server'
+  }
+}
+
+/** The server's own words when they add something to "Can't reach the Margin server". */
+function offlineReason(error: string | null): string | null {
+  if (!error || /reach the .*server/i.test(error)) return null
+  return error
+}
+
+function statusPage(s: State, which: 'boot' | 'offline' | 'setup' | 'empty', now: number): ScreenSpec {
+  const tag = demoTag(s)
+  if (which === 'boot') return rows('boot', [[APP_NAME, 2], [`Connecting to the ${APP_NAME} server...`, 4], [apiHost(), 1]], `Tap: retry${tag}`, MENU_ITEMS)
+  if (which === 'offline') {
+    const reason = offlineReason(s.error)
+    // The server answered but refused this device: the access code goes on the phone page.
+    const title = reason && /access.code/i.test(reason) ? 'Access code needed' : `Can't reach the ${APP_NAME} server`
+    return rows('offline', [[title, 4], [apiHost(), 2], ...(reason ? [[reason, 2] as const] : []), ['Retrying every 5 s', 1]], `Tap: retry now · Hold: menu${tag}`, MENU_ITEMS)
+  }
+  const sources = s.data?.sources ?? []
+  if (which === 'setup') {
+    // A long step wraps onto a second row instead of ending in "..."; title, intro and two steps fill the five rows.
+    const wrapped = sources.flatMap((x) => wrap2(x.message ?? x.label).filter((part) => part.length > 0))
+    const steps = (wrapped.length <= 3 ? wrapped : sources.map((x) => x.message ?? x.label)).map((step) => [step, 2] as const)
+    return rows('setup', [[`${APP_NAME} · set up on your phone`, 4], [`Open ${APP_NAME} on your phone to connect:`, 3], ...steps], 'Tap: check again · Hold: menu', MENU_ITEMS)
+  }
+  const fresh = Object.values(s.freshAt)
+  const age = fresh.length > 0 ? `Updated ${formatAge(now - Math.max(...fresh))}` : ' '
+  return rows('empty', [['No open positions', 3], ...sources.slice(0, 3).map((x) => [`${x.label}: ${x.ok ? (x.message ?? 'ok') : (x.message ?? 'failed')}`, 2] as const), [age, 1]], `Tap: refresh · Hold: menu${tag}`, MENU_ITEMS)
+}
+
+function destination(s: State, positionId: string): string {
+  const p = positionsOf(s).find((x) => x.id === positionId)
+  return p ? `-> ${p.symbol} ${p.side.toUpperCase()} ${p.sizeText} · ${p.venueLabel}` : '-> ?'
+}
+
+/** After a partial close: the stop that covers the rest, or loudly the one that could not be set again. */
+export function protectionLine(r: ExecResult): { text: string; brightness: Brightness } | null {
+  if (r.kind !== 'filled' || r.protection.length === 0) return null
+  const word = (k: 'stop' | 'takeProfit') => (k === 'stop' ? 'Stop' : 'TP')
+  const lost = r.protection.find((x) => !x.ok)
+  if (lost) return { text: `${word(lost.kind)} ${formatPrice(lost.stopPrice)} NOT set again`, brightness: 4 }
+  const kept = r.protection.find((x) => x.kind === 'stop') ?? r.protection[0]!
+  return { text: `${word(kept.kind)} ${formatPrice(kept.stopPrice)} kept on ${formatQty(kept.quantity)} ${r.symbol}`, brightness: 3 }
+}
+
+/** The example phrases use the real price, so "stop at" is always a sensible number. */
+export function examples(p: PositionView | null): string {
+  if (!p) return '"stop at <price>" · "take profit at <price>"'
+  const long = p.side === 'long'
+  const stop = formatPrice(nicePrice(p.markPrice * (long ? 0.98 : 1.02)))
+  const target = formatPrice(nicePrice(p.markPrice * (long ? 1.03 : 0.97)))
+  return `"stop at ${stop}" · "take profit at ${target}"`
+}
+
+/** What DEMO "hears": a stop just under the price first, then close half. */
+export function demoScript(p: PositionView | null, attempt: number): string {
+  if (!p || attempt % 2 === 1) return 'close half'
+  // 1 % away: still on the right side of the price after a few seconds of drift, inside liquidation.
+  const price = nicePrice(p.markPrice * (p.side === 'long' ? 0.99 : 1.01))
+  return `stop at ${formatPrice(price)}`
+}
+
+export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec {
+  const which: Page = pageOf(s, now)
+  const m = s.mode
+  const tag = demoTag(s)
+  switch (which) {
+    case 'boot':
+    case 'offline':
+    case 'setup':
+    case 'empty':
+      return statusPage(s, which, now)
+    case 'session':
+    case 'alert':
+      return sessionPage(s, selected(s)!, which === 'alert', now)
+    case 'quiet':
+      return quietPage(s, selected(s)!)
+    case 'listen':
+    case 'thinking': {
+      const positionId = m.kind === 'listen' || m.kind === 'thinking' ? m.positionId : ''
+      const p = positionsOf(s).find((x) => x.id === positionId) ?? null
+      if (m.kind === 'listen') {
+        const left = Math.max(1, Math.ceil((m.startedAt + 5_000 - now) / 1000))
+        const say = s.demo ? `DEMO plays: "${demoScript(p, voiceAttempt)}"` : 'Say "close half" or "close all"'
+        return rows('listen', [[destination(s, positionId), 2], [`Listening... ${left} s`, 4], [say, 2], [examples(p), 2]], `Tap: done · Swipe: cancel${tag}`, MENU_ITEMS)
+      }
+      const heard = m.kind === 'thinking' && m.heard ? `Heard: "${m.heard}"` : 'Working it out...'
+      return rows('thinking', [[destination(s, positionId), 2], [heard, 4], [`Checking ${p?.symbol ?? 'the position'} on ${p?.venueLabel ?? 'the venue'}`, 2], [' ', 2]], `Swipe: cancel${tag}`, MENU_ITEMS)
+    }
+    case 'confirm':
+    case 'sending': {
+      const plan = m.kind === 'confirm' || m.kind === 'sending' ? m.plan : null
+      if (!plan) return statusPage(s, 'empty', now)
+      const secs = Math.max(0, Math.ceil((plan.expiresAt - now) / 1000))
+      const choice = m.kind === 'sending' ? `Sending to ${plan.venueLabel}...` : m.kind === 'confirm' && m.choice === 'yes' ? '> Yes          No' : '   Yes        > No'
+      return page(m.kind === 'sending' ? 'confirm-sending' : 'confirm', [
+        text(1, 'dest', 0, `-> ${plan.venueLabel} · cap ${formatMoney(plan.capUsd)} ${plan.quote}`, 2),
+        text(2, 'q', 40, plan.question, 4, 576, 0, 80),
+        text(3, 'detail', 124, plan.detail, 3),
+        text(4, 'note', 164, plan.note ?? ' ', 2),
+        text(5, 'choice', 204, choice, 4),
+        text(6, 'hint', 248, m.kind === 'sending' ? ' ' : `Swipe: choose · Tap: confirm · ${secs} s`, 1),
+      ])
+    }
+    case 'done': {
+      if (m.kind !== 'done') return statusPage(s, 'empty', now)
+      const r = m.result
+      const frame = CELEBRATION[Math.min(CELEBRATION.length - 1, Math.floor((now - m.startedAt) / FRAME_MS))]!
+      const title = r.kind === 'filled' ? 'Filled' : 'Set'
+      const l1 = r.kind === 'filled' ? `${r.side === 'SELL' ? 'Sold' : 'Bought'} ${formatQty(r.quantity)} ${r.symbol} at ${formatPrice(r.avgPrice, true)}` : `${r.what === 'stop' ? 'Stop' : 'Take profit'} at ${formatPrice(r.stopPrice)}, ${formatQty(r.quantity)} ${r.symbol}`
+      const l2 = r.kind === 'filled' ? `${r.venueLabel} · ~${formatAmount(r.notional)} ${r.quote}` : `${r.venueLabel} · reduce-only`
+      const kept = protectionLine(r)
+      const x = FRAME.x + FRAME.size + 16
+      const w = 576 - x
+      return page('done', [
+        image(1, 'frame', FRAME.x, FRAME.y, FRAME.size, FRAME.size, frame),
+        text(2, 'title', FRAME.y, title, 4, w, x),
+        text(3, 'l1', FRAME.y + 44, l1, 3, w, x),
+        text(4, 'l2', FRAME.y + 88, l2, 2, w, x),
+        ...(kept ? [text(5, 'l3', FRAME.y + 132, kept.text, kept.brightness, w, x)] : []),
+        text(kept ? 6 : 5, 'hint', 248, `Tap: back${tag}`, 1),
+      ])
+    }
+    case 'notice': {
+      if (m.kind !== 'notice') return statusPage(s, 'empty', now)
+      const [a, b] = wrap2(m.message)
+      return rows('notice', [[m.title, 4], [a, 3], [b, 3], [m.heard ? `Heard: "${m.heard}"` : ' ', 2]], `${m.retry ? 'Tap: try again · Swipe: back' : 'Tap: back'}${tag}`)
+    }
+  }
+}

@@ -1,0 +1,126 @@
+// Simulator check in DEMO mode: starts the server, the dev server and the official simulator,
+// walks the whole session (session, swipe to the read-only position, the liquidation alert,
+// close half from the alert, a voice command from the menu, the quiet page), saves a
+// screenshot of each key screen in demo/verify/, and fails on console problems.
+// SIM_QUERY='' runs the real path instead (needs .env); then only the first screen is checked.
+// VERIFY_PART=alert|voice|quiet runs one part from a fresh start: a shorter run, for when a
+// loaded Mac makes the bridge stall ("got no answer") and you need to tell load from a bug.
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { portInUse, setProjectRoot, sleep, startCommand, startDevServer, startSimulator, stopAll, waitFor } from '@headsup/core/scripts/lib/procs.mjs'
+import { createSimClient } from '@headsup/core/scripts/lib/sim-client.mjs'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+setProjectRoot(ROOT)
+const WEB = Number(process.env.WEB_PORT ?? 5192)
+const SERVER = Number(process.env.SERVER_PORT ?? 8792)
+const SIM = Number(process.env.SIM_PORT ?? 9392)
+const QUERY = process.env.SIM_QUERY ?? '?demo=1'
+const OUT = resolve(ROOT, 'demo/verify')
+/** Image pushes take about 100 ms plus 4 ms per KB; give the lens a moment before a screenshot. */
+const SETTLE_MS = 1200
+const PART = process.env.VERIFY_PART ?? 'all'
+const runs = (part) => PART === 'all' || PART === part
+let simForDebug = null
+
+async function main() {
+  for (const port of [WEB, SERVER, SIM]) if (await portInUse(port)) throw new Error(`port ${port} is in use; stop that process first`)
+  await mkdir(OUT, { recursive: true })
+  const server = startCommand('server', process.execPath, ['--import', 'tsx', 'server/dev.ts'], { PORT: String(SERVER) })
+  await waitFor('server', async () => (await fetch(`http://127.0.0.1:${SERVER}/api/health`)).ok, 30_000, server)
+  const dev = startDevServer(WEB)
+  await waitFor('dev server', async () => (await fetch(`http://127.0.0.1:${WEB}/`)).ok, 30_000, dev)
+  const simulator = startSimulator(`http://127.0.0.1:${WEB}/${QUERY}`, SIM)
+  const sim = createSimClient(`http://127.0.0.1:${SIM}`, { prefix: '[risk]' })
+  await waitFor('simulator', () => sim.ping(), 30_000, simulator)
+  simForDebug = sim
+  await sim.waitForMarker('ready', 30_000)
+
+  const shot = async (name, settleMs = SETTLE_MS) => {
+    await sleep(settleMs)
+    await writeFile(resolve(OUT, `${name}.png`), await sim.screenshot())
+    console.log(`  screenshot ${name}.png`)
+  }
+  /** Waits for a marker that appears after `from`, the start of this step. */
+  const step = async (label, marker, timeoutMs, from) => {
+    await sim.waitForMarker(marker, timeoutMs, from)
+    console.log(`ok ${label}`)
+  }
+
+  if (QUERY.includes('demo=1')) {
+    await step('session page', 'screen=session ', 20_000, 0)
+    await shot('01-session')
+    let from = 0
+
+    if (runs('alert')) {
+      from = sim.mark()
+      await sim.input('down')
+      await step('swipe to the read-only Hyperliquid position', 'position=demo:ETH', 10_000, from)
+      await shot('02-session-readonly')
+      // The made-up BTC long drifts into the 2 % zone about 20 s after the session starts.
+      await step('liquidation alert', 'screen=alert ', 60_000, from)
+      await shot('03-alert')
+      from = sim.mark()
+      await sim.input('click')
+      await step('confirm card from the alert (close half)', 'screen=confirm ', 20_000, from)
+      await shot('04-confirm')
+      from = sim.mark()
+      await sim.input('click')
+      await step('order filled', 'screen=done ', 20_000, from)
+      await sleep(500)
+      await shot('05-filled')
+      await step('back to the session', 'screen=alert ', 15_000, from)
+    }
+
+    if (runs('voice')) {
+      // Let the last rebuild settle before the OS menu opens on top of it.
+      await sleep(1500)
+      from = sim.mark()
+      await sim.input('context_menu')
+      await sleep(800)
+      await sim.input('click')
+      await step('listening from the menu (Speak a command)', 'screen=listen ', 10_000, from)
+      // DEMO listens for 2.5 s and the page has no image: shoot at once.
+      await shot('06-listen', 300)
+      await step('voice confirm card', 'screen=confirm ', 20_000, from)
+      await shot('07-confirm-voice')
+      from = sim.mark()
+      await sim.input('click')
+      await step('stop set', 'screen=done ', 20_000, from)
+      from = sim.mark()
+      await sleep(500)
+      await shot('08-set')
+      // Alert or session, whichever the made-up price is in by now.
+      await step('back to the session', 'screen=', 15_000, from)
+      await shot('10-after-stop')
+    }
+
+    if (runs('quiet')) {
+      await sleep(1000)
+      from = sim.mark()
+      await sim.input('down')
+      await step('swipe to the calm position', 'position=demo:ETH', 10_000, from)
+      await step('quiet page after 15 s', 'screen=quiet ', 30_000, from)
+      await shot('09-quiet')
+    }
+  } else {
+    await sleep(1500)
+    await shot('01-first')
+  }
+
+  await sim.poll()
+  const problems = sim.problems()
+  if (problems.length > 0) throw new Error(`console problems:\n${problems.map((p) => `${p.level}: ${p.message}`).join('\n')}`)
+  console.log(`verify-sim passed (${QUERY || 'real path'}, part ${PART}); screenshots in demo/verify/`)
+}
+
+main()
+  .catch((error) => {
+    console.error(`verify-sim FAILED: ${error.message}`)
+    // The app's own console lines are the fastest way to see where the walk went off track.
+    const tail = simForDebug?.appLines(25) ?? []
+    if (tail.length > 0) console.error(`last app console lines:\n${tail.join('\n')}`)
+    process.exitCode = 1
+  })
+  .finally(stopAll)

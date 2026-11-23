@@ -1,0 +1,18 @@
+// Every variable the server reads; check-setup.ts, .env.example and SETUP.md follow this list.
+
+/** Without these the real path cannot run (DEMO mode needs none of them). */
+export const REQUIRED_ENV: readonly string[] = ['BINANCE_TESTNET_API_KEY', 'BINANCE_TESTNET_API_SECRET', 'OPENROUTER_API_KEY']
+
+/** Optional: defaults are sensible, or the phone page sets them. */
+export const OPTIONAL_ENV: readonly string[] = [
+  'ACCESS_CODE',
+  'BINANCE_MARKET',
+  'BINANCE_FUTURES_HOST',
+  'HYPERLIQUID_ADDRESS',
+  'BINANCE_SYMBOLS',
+  'RISK_MAX_ORDER_USD',
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_KV_TABLE',
+  'ALLOWED_ORIGINS',
+]

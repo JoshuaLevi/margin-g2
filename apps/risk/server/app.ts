@@ -44,7 +44,8 @@ export interface ServerDeps {
 const MAX_AUDIO_BYTES = 1_000_000
 const ORDERS_PER_MINUTE = 10
 const COMMANDS_PER_MINUTE = 30
-const TRANSCRIBE_HINT = 'Short trading commands such as "close half", "close all", "stop at 58,500", "take profit at 64,000". Write numbers as digits.'
+/** The context sent with every transcript request (also used by scripts/record-voice-eval.ts). */
+export const TRANSCRIBE_HINT = 'Short trading commands such as "close half", "close all", "stop at 58,500", "take profit at 64,000". Write numbers as digits.'
 
 /** "; stop 57000 set again on 0.25" for the actions log, so the phone page shows what protects the rest. */
 export function protectionLog(protection: readonly ProtectionResult[]): string {

@@ -7,7 +7,7 @@ import { formatMoney, shortAddress } from '../shared/format'
 import { MAX_THRESHOLD_PCT, MIN_THRESHOLD_PCT } from '../shared/risk'
 import type { ActionEntry, SetupStatus } from '../shared/types'
 import { ApiError, type Api } from './api'
-import { withDemo } from './config'
+import { API_URL, withDemo } from './config'
 
 type Child = Node | string | null | false
 
@@ -74,12 +74,35 @@ function actionsSection(actions: readonly ActionEntry[]): HTMLElement {
   return el('section', {}, el('h2', {}, 'RECENT ACTIONS'), ...list)
 }
 
-function safetySection(capUsd: number): HTMLElement {
+function safetySection(capUsd: number, api: Api, demo: boolean): HTMLElement {
+  const forget = el('button', {}, 'Forget my data')
+  const result = el('p', { class: 'muted', role: 'status' }, ' ')
+  let armed = false
+  // Two taps, so a stray one deletes nothing.
+  forget.addEventListener('click', () => {
+    if (!armed) {
+      armed = true
+      forget.textContent = 'Tap again to delete'
+      result.textContent = `Deletes your settings, actions log, session and open cards on the ${APP_NAME} server.`
+      return
+    }
+    armed = false
+    forget.textContent = 'Forget my data'
+    result.textContent = 'Deleting...'
+    api
+      .del(withDemo('/api/me/data', demo))
+      .then(() => (result.textContent = `Deleted. ${APP_NAME} starts a fresh session on the next update.`))
+      .catch((error: unknown) => (result.textContent = `Not deleted: ${error instanceof Error ? error.message : String(error)}`))
+  })
   return el(
     'section',
     {},
-    el('h2', {}, 'SAFETY'),
+    el('h2', {}, 'SAFETY AND PRIVACY'),
     el('p', {}, `Binance TESTNET only: the server refuses every other host. Every order only reduces a position (spot: sells only what you hold, and a partial close sets your stop again on the rest; futures: reduce-only closes and closePosition stops), at most ${formatMoney(capUsd)} USDT, and waits for a Yes on the glasses. Hyperliquid is read-only. Not financial advice.`),
+    el('p', { class: 'muted' }, 'Keys stay on the server. The audio of a command goes to OpenRouter for a transcript and is not kept.'),
+    el('p', {}, el('a', { href: `${API_URL}/privacy`, target: '_blank', rel: 'noopener' }, `What ${APP_NAME} stores, and for how long`)),
+    el('div', { class: 'row' }, forget),
+    result,
   )
 }
 
@@ -156,7 +179,7 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
       gate = null
       const setup = await a.get<SetupStatus>(withDemo('/api/me/setup', demo))
       connBox.replaceChildren(setupSection(setup))
-      safetyBox.replaceChildren(safetySection(setup.settings.capUsd))
+      safetyBox.replaceChildren(safetySection(setup.settings.capUsd, a, demo))
       if (!formShown) {
         formShown = true
         formBox.replaceChildren(settingsSection(setup, a, demo, () => void loadSetup()))

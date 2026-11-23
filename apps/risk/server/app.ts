@@ -4,7 +4,7 @@
 import { Hono, type Context } from 'hono'
 import { ACCESS_NEEDED, accessRoutes, createAccessGate, limitNewDevices, requireAccess, type AccessVars } from '@headsup/server/access'
 import { glassesCors, jsonError, requireDevice, type DeviceVars } from '@headsup/server/http'
-import { createOpenRouter, NOTHING_HEARD, type OpenRouter } from '@headsup/server/openrouter'
+import { NOTHING_HEARD, type OpenRouter } from '@headsup/server/openrouter'
 import { createPairing, randomToken } from '@headsup/server/pairing'
 import type { Store } from '@headsup/server/store'
 import { APP_NAME } from '../shared/brand'
@@ -16,8 +16,10 @@ import { FUTURES_TESTNET_REST, futuresHost, NotTestnetError, SPOT_TESTNET_REST }
 import { createSpotVenue, DEFAULT_SYMBOLS } from './binance/spot'
 import { createDemoVenue, resetDemo } from './demo'
 import { createHyperliquidVenue, isAddress } from './hyperliquid'
+import { createMarginAi } from './ai'
 import { interpret } from './interpret'
 import { claimFromEnv, type ClaimPlan } from './plan-claim'
+import { privacyHtml } from './privacy'
 import { planFor, recheck, type StoredPlan } from './planner'
 import { sessionPnl, loadSession, saveSession, startSession } from './session'
 import { applySettings, capMaxFromEnv, loadSettings, logAction, recentActions, saveSettings } from './settings'
@@ -87,7 +89,7 @@ export function createApp(deps: ServerDeps) {
   const market = binanceMarket(env.BINANCE_MARKET)
   const binance: Venue | null = apiKey && apiSecret ? createBinanceVenue(env, { apiKey, apiSecret }, http, now) : null
   const orKey = env.OPENROUTER_API_KEY?.trim()
-  const ai: OpenRouter | null = deps.openrouter !== undefined ? deps.openrouter : orKey ? createOpenRouter(orKey, undefined, APP_NAME) : null
+  const ai: OpenRouter | null = deps.openrouter !== undefined ? deps.openrouter : orKey ? createMarginAi(orKey) : null
 
   const claim = deps.claim ?? claimFromEnv(env, store)
   const gate = createAccessGate(store, env, now)
@@ -96,6 +98,13 @@ export function createApp(deps: ServerDeps) {
   app.use('*', glassesCors(extraOrigins))
   app.get('/api/health', (c) => c.json({ ok: true, app: 'margin', name: APP_NAME, access: gate.health() }))
   app.post('/api/devices', limitNewDevices(store, now), async (c) => c.json(await pairing.register(now())))
+  // What Margin stores and the safety rules, readable by anyone before they connect.
+  const privacy = privacyHtml()
+  app.get('/privacy', (c) => {
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+    c.header('X-Content-Type-Options', 'nosniff')
+    return c.html(privacy)
+  })
   app.use('/api/me/*', requireDevice(pairing))
   // Keys and user data need an admitted device. DEMO (?demo=1) also runs without one, on the
   // made-up venue only: such a request is marked 'demo' and never reaches Binance, Hyperliquid or OpenRouter.
@@ -189,6 +198,15 @@ export function createApp(deps: ServerDeps) {
   })
 
   app.get('/api/me/actions', async (c) => c.json({ ok: true, actions: await recentActions(store, deviceOf(c)) }))
+
+  /** Forget my data: everything Margin keeps for this device (privacy page), in one go. */
+  app.delete('/api/me/data', async (c) => {
+    const deviceId = deviceOf(c)
+    const keys = [`settings:${deviceId}`, `actions:${deviceId}`, `session:${deviceId}`, `demo:${deviceId}`, `rate:cmd:${deviceId}`, `rate:orders:${deviceId}`]
+    const plans = (await store.list(`plan:${deviceId}:`)).map((row) => row.key)
+    for (const key of [...keys, ...plans]) await store.delete(key)
+    return c.json({ ok: true, deleted: keys.length + plans.length })
+  })
 
   app.get('/api/me/setup', async (c) => {
     const deviceId = deviceOf(c)

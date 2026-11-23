@@ -67,9 +67,9 @@ export function createPairing(store: Store, random?: (n: number) => Uint8Array):
     },
     async redeem(raw, now) {
       const code = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
-      const pending = await store.get<PendingCode>(`code:${code}`)
+      // take: a code typed on two pages at once is used up by exactly one of them.
+      const pending = code ? await store.take<PendingCode>(`code:${code}`) : null
       if (!pending) return null
-      await store.delete(`code:${code}`)
       return pending.expiresAt > now ? pending.deviceId : null
     },
   }

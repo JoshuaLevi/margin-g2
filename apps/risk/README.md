@@ -6,15 +6,19 @@ Built for the Heads Up hackathon (Even Realities x TVM Ventures x Daos Hub), Tra
 
 Code folder: `apps/risk`. Privacy and safety in full: [`/privacy`](server/privacy.ts), served by the Margin server.
 
-| Session | Alert | Confirm | Filled |
+| Session | Listening | Stop card | Set |
 | --- | --- | --- | --- |
-| ![Session page: BTC 0.15 spot, P&L this session, entry, stop meter, what the stop costs](docs/screens/01-session.png) | ![Alert: STOP 1.8% AWAY, the session P&L under it, the suggested action](docs/screens/03-alert.png) | ![Confirm card: Close 0.075 BTC long, 0.075 BTC left, stop 60,000 covers it](docs/screens/05-confirm-close-half.png) | ![Filled: sold 0.075 BTC, stop 60,000 kept on 0.075 BTC](docs/screens/06-filled-stop-kept.png) |
+| ![Session: ETH LONG 0.5955 spot TESTNET, P&L this session, entry unknown, the stop meter, a stop from an earlier test on 0.0955 of 0.5955](docs/screens/live-01-session.png) | ![Listening after a tap, with the destination on top](docs/screens/live-02-listen.png) | ![Card: Stop at 1,660 for 0.5955 ETH on TESTNET, replaces your stop at 1,670](docs/screens/live-03-confirm-stop.png) | ![Set: stop at 1,660 on 0.5955 ETH, Binance spot TESTNET](docs/screens/live-04-stop-set.png) |
 
-| A second pair, no stop yet | Quiet |
+| Session with the stop | Close-half card | Filled | Session after |
+| --- | --- | --- | --- |
+| ![Session: stop 1,660, -49 USDT if hit](docs/screens/live-05-session-with-stop.png) | ![Card: Close 0.2977 ETH long on TESTNET, 0.2978 ETH left, stop 1,660 covers it](docs/screens/live-06-confirm-close-half.png) | ![Filled: sold 0.2977 ETH at 1,741, stop 1,660 kept on 0.2978 ETH](docs/screens/live-07-filled.png) | ![Session after: ETH LONG 0.2978, stop 1,660, -24 USDT if hit](docs/screens/live-08-session-after.png) |
+
+| Quiet | Alert |
 | --- | --- |
-| ![ETH held without a stop or a buy price: entry unknown, a nudge to say stop at a price](docs/screens/02-session-eth.png) | ![Quiet page: one small P&L value in the corner](docs/screens/10-quiet.png) |
+| ![Quiet page: one small P&L value in the corner](docs/screens/live-09-quiet.png) | ![Alert: STOP 4.7% AWAY, the session P&L under it, tap to close half](docs/screens/live-10-alert.png) |
 
-The pictures are simulator screenshots in DEMO mode (made-up prices, labelled DEMO on the lens). The real path shows the same pages with your Binance testnet account.
+Real captures, not DEMO: the glasses app in the Even Hub simulator against the Margin server, on a Binance spot testnet account. The first session still shows a stop from an earlier test (1,670 on 0.0955 ETH), which "stop at 1660" replaces. For the alert shot the alert threshold was raised to 5 % (the stop sat 4.7 % away; the default is 2 %).
 
 ## The moment
 

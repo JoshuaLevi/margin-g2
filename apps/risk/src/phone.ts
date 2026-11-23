@@ -33,7 +33,7 @@ function setupSection(s: SetupStatus): HTMLElement {
     statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? 'missing' : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
     statusRow('Hyperliquid (read-only)', !h.address ? 'missing' : h.ok === false ? 'error' : 'ok', h.address ? `${shortAddress(h.address)} from ${h.from === 'phone' ? 'this page' : 'the server'}${h.message ? ` · ${h.message}` : ''}` : 'add an address below'),
     statusRow('Voice (OpenRouter)', s.openrouter.configured ? 'ok' : 'missing', s.openrouter.configured ? 'transcribes on the server' : 'OPENROUTER_API_KEY on the server'),
-    el('p', { class: 'muted' }, b.market === 'spot' ? `Spot fallback, symbols ${s.symbols.join(', ')}.` : 'USD-M futures testnet at ', b.market === 'spot' ? null : el('span', { class: 'nowrap' }, b.host), b.market === 'spot' ? null : '.', ' Every key stays on the server; this page never sees one.'),
+    el('p', { class: 'muted' }, b.market === 'spot' ? `Spot testnet, pairs ${s.symbols.join(', ')}.` : 'USD-M futures testnet at ', b.market === 'spot' ? null : el('span', { class: 'nowrap' }, b.host), b.market === 'spot' ? null : '.', ' Every key stays on the server; this page never sees one.'),
   )
 }
 
@@ -79,7 +79,7 @@ function safetySection(capUsd: number): HTMLElement {
     'section',
     {},
     el('h2', {}, 'SAFETY'),
-    el('p', {}, `Binance TESTNET only: the server refuses every other host. Every order is reduce-only (futures: reduceOnly market closes and closePosition stops; spot: only sells what you hold), at most ${formatMoney(capUsd)} USDT, and waits for a Yes on the glasses. Hyperliquid is read-only. Not financial advice.`),
+    el('p', {}, `Binance TESTNET only: the server refuses every other host. Every order only reduces a position (spot: sells only what you hold, and a partial close sets your stop again on the rest; futures: reduce-only closes and closePosition stops), at most ${formatMoney(capUsd)} USDT, and waits for a Yes on the glasses. Hyperliquid is read-only. Not financial advice.`),
   )
 }
 
@@ -126,7 +126,7 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
     'div',
     {},
     el('h1', {}, APP_NAME, demo ? el('span', { class: 'badge' }, 'DEMO') : null),
-    el('p', { class: 'muted' }, 'Trading session on the glasses · Binance futures TESTNET and Hyperliquid read-only'),
+    el('p', { class: 'muted' }, 'Trading session on the glasses · Binance spot TESTNET and Hyperliquid read-only'),
     demo ? el('p', { class: 'warn' }, 'DEMO mode: the lens shows made-up positions, nothing is sent anywhere.') : null,
   )
   const setupBox = el('div', {}, el('section', {}, el('p', { class: 'muted' }, 'Checking connections...')))

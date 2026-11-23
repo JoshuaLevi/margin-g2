@@ -1,7 +1,8 @@
-// Binance spot testnet as a Risk venue: the fallback (BINANCE_MARKET=spot) for when there are
-// no futures testnet keys. Spot has no leverage and no liquidation, so a holding is a long
-// position, the risk line is your stop order, and PnL runs against the average entry. Reduce-only on spot means: only SELL,
-// never more than you hold. Endpoints (developers.binance.com, spot testnet):
+// Binance spot testnet as a Margin venue: the main path (BINANCE_MARKET=spot, the default). Spot
+// has no leverage and no liquidation, so a holding is a long position, the risk line is your own
+// stop order, the entry is the average cost of your own fills, and the session counts P&L from
+// when it first saw the position. Reduce-only on spot means: only SELL, never more than you hold.
+// Endpoints (developers.binance.com, spot testnet):
 //   GET  /api/v3/exchangeInfo   public, cached 1 h      LOT_SIZE, PRICE_FILTER, NOTIONAL
 //   GET  /api/v3/ticker/price   public                  mark price
 //   GET  /api/v3/klines         public, cached 15 s     sparkline

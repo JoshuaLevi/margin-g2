@@ -14,7 +14,7 @@ import { futuresRoutes, HL_ADDRESS, hlRoutes, NOW } from './fixtures'
 import { T0 } from './lens-helpers'
 
 const ACCESS_CODE = 'margin-test-access-code-4kZ'
-const KEYS = { BINANCE_TESTNET_API_KEY: 'test-api-key-1234567890', BINANCE_TESTNET_API_SECRET: 'test-api-secret-0987654321', OPENROUTER_API_KEY: 'test-openrouter-key-abcdef', HYPERLIQUID_ADDRESS: HL_ADDRESS }
+const KEYS = { BINANCE_TESTNET_API_KEY: 'test-api-key-1234567890', BINANCE_TESTNET_API_SECRET: 'test-api-secret-0987654321', OPENROUTER_API_KEY: 'test-openrouter-key-abcdef', HYPERLIQUID_ADDRESS: HL_ADDRESS, BINANCE_MARKET: 'futures' }
 
 async function setup(env: Record<string, string>) {
   const http = fakeHttp({ ...futuresRoutes(), ...hlRoutes() })

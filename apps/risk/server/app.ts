@@ -55,9 +55,12 @@ export function parseSymbols(raw: string | undefined): string[] {
 
 export type BinanceMarket = 'futures' | 'spot'
 
-/** BINANCE_MARKET: "futures" (default: positions, leverage, liquidation) or "spot" (the fallback). */
+/**
+ * BINANCE_MARKET: "spot" (default: the spot testnet, GitHub login, works from the Netherlands) or
+ * "futures" (the USD-M futures testnet, where Binance serves your country: leverage and liquidation).
+ */
 export function binanceMarket(raw: string | undefined): BinanceMarket {
-  return (raw ?? '').trim().toLowerCase() === 'spot' ? 'spot' : 'futures'
+  return (raw ?? '').trim().toLowerCase() === 'futures' ? 'futures' : 'spot'
 }
 
 /** The testnet REST origin for this configuration. Both choices are testnets; nothing else exists. */

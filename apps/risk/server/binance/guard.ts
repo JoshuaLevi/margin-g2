@@ -1,18 +1,18 @@
 // Testnet only, enforced in code. Every Binance request goes through assertTestnetUrl; there is
-// no setting, variable or flag that points Risk at a real Binance account.
+// no setting, variable or flag that points Margin at a real Binance account.
 //
-// USD-M futures testnet (the main path; keys from a Binance login on the futures testnet).
-// Hosts from the official docs (developers.binance.com, USD-M futures "General Info", read
-// 21 Nov 2026) and Binance's own connector (@binance/common 2.5.5, 18 Nov 2026):
+// Spot testnet (the main path, BINANCE_MARKET=spot or unset; keys via a GitHub login):
+//   REST          https://testnet.binance.vision/api
+//   market WS     wss://stream.testnet.binance.vision/ws
+//   WS API        wss://ws-api.testnet.binance.vision/ws-api/v3 (user data: userDataStream.subscribe)
+// USD-M futures testnet (optional, BINANCE_MARKET=futures; keys from a Binance login, which Binance
+// refuses in some countries, the Netherlands among them). Hosts from the official docs
+// (developers.binance.com, USD-M futures "General Info") and Binance's own connector (@binance/common):
 //   REST          https://demo-fapi.binance.com        (docs: "REST base url for testnet"; connector: DEMO)
 //   REST          https://testnet.binancefuture.com    (connector: TESTNET; same API, see BINANCE_FUTURES_HOST)
 //   market WS     wss://demo-fstream.binance.com (docs), wss://fstream.binancefuture.com (connector)
 //   WS API        wss://testnet.binancefuture.com/ws-fapi/v1 (connector), for user data
-// Spot testnet (fallback, BINANCE_MARKET=spot; keys via GitHub login):
-//   REST          https://testnet.binance.vision/api
-//   market WS     wss://stream.testnet.binance.vision/ws
-//   WS API        wss://ws-api.testnet.binance.vision/ws-api/v3 (user data: userDataStream.subscribe)
-// Risk polls REST because the deployed server is a Vercel function that cannot hold a socket.
+// Margin polls REST because the deployed server is a Vercel function that cannot hold a socket.
 
 export const FUTURES_TESTNET_REST = {
   demo: 'https://demo-fapi.binance.com',

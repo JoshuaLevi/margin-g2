@@ -100,8 +100,8 @@ describe('one card, one order', () => {
   })
 })
 
-describe('real path: Binance USD-M futures testnet (default) and Hyperliquid', () => {
-  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS }
+describe('real path: Binance USD-M futures testnet (BINANCE_MARKET=futures) and Hyperliquid', () => {
+  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS, BINANCE_MARKET: 'futures' }
 
   it('shows futures positions with leverage and liquidation next to Hyperliquid, all on testnet hosts', async () => {
     const s = await setup({ env })
@@ -131,8 +131,8 @@ describe('real path: Binance USD-M futures testnet (default) and Hyperliquid', (
   })
 })
 
-describe('real path: Binance spot testnet fallback (BINANCE_MARKET=spot) and Hyperliquid', () => {
-  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS, BINANCE_MARKET: 'spot' }
+describe('real path: Binance spot testnet (the default) and Hyperliquid', () => {
+  const env = { ...SECRET_ENV, HYPERLIQUID_ADDRESS: HL_ADDRESS }
 
   it('merges Binance and Hyperliquid positions, with session PnL where the entry is unknown', async () => {
     const s = await setup({ env })
@@ -245,7 +245,7 @@ describe('settings, setup and secrets', () => {
     expect(saved.settings).toEqual({ thresholdPct: 3, capUsd: 2500, hlAddress: HL_ADDRESS, corner: 'risk' })
     const body = await s.get<PositionsResponse>('/api/me/positions')
     expect(body.settings.thresholdPct).toBe(3)
-    expect(body.sources.find((x) => x.venue === 'binance')).toMatchObject({ configured: false, message: 'Add the Binance futures testnet keys on the server (SETUP.md)' })
+    expect(body.sources.find((x) => x.venue === 'binance')).toMatchObject({ configured: false, message: 'Add the Binance spot testnet keys on the server (SETUP.md)' })
     expect(body.sources.find((x) => x.venue === 'hyperliquid')).toMatchObject({ configured: true, ok: true })
   })
 
@@ -255,7 +255,7 @@ describe('settings, setup and secrets', () => {
     const res = await s.app.request('/api/me/setup', { headers: s.auth })
     const text = await res.text()
     const body = JSON.parse(text) as SetupStatus
-    expect(body.binance).toMatchObject({ configured: true, market: 'futures', ok: true, host: 'demo-fapi.binance.com' })
+    expect(body.binance).toMatchObject({ configured: true, market: 'spot', ok: true, host: 'testnet.binance.vision' })
     expect(body.hyperliquid).toMatchObject({ address: HL_ADDRESS, from: 'env', ok: true })
     expect(body.openrouter.configured).toBe(true)
     for (const value of Object.values(SECRET_ENV)) {

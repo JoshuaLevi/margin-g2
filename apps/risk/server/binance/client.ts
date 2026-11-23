@@ -108,7 +108,7 @@ export function createBinanceClient(options: BinanceClientOptions): BinanceClien
     if (!response.ok) {
       const code = typeof body?.code === 'number' ? body.code : null
       const msg = typeof body?.msg === 'string' ? body.msg : `HTTP ${response.status}`
-      if (code !== null && KEY_CODES.has(code)) throw new BinanceError(`Binance testnet (${new URL(base).host}) refused the API key: check BINANCE_TESTNET_API_KEY, _SECRET and its futures permission (SETUP.md)`, response.status, code)
+      if (code !== null && KEY_CODES.has(code)) throw new BinanceError(`Binance testnet (${new URL(base).host}) refused the API key: check BINANCE_TESTNET_API_KEY and _SECRET, and that the key is for this testnet (SETUP.md)`, response.status, code)
       if (response.status === 429 || response.status === 418) throw new BinanceError('Binance testnet rate limit, slowing down', response.status, code)
       throw new BinanceError(scrub(`Binance testnet said: ${msg}`, keys), response.status, code)
     }

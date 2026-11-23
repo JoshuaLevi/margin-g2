@@ -1,5 +1,6 @@
-// Binance USD-M futures testnet as a Risk venue: the main path, because only futures have
-// positions with leverage and a liquidation price. Endpoints (developers.binance.com, USD-M
+// Binance USD-M futures testnet as a Margin venue (optional, BINANCE_MARKET=futures): positions with
+// leverage and a liquidation price. Its testnet needs a Binance login, which Binance refuses in
+// some countries (the Netherlands among them); there the spot venue is the path. Endpoints (developers.binance.com, USD-M
 // futures; response shapes from Binance's connector @binance/derivatives-trading-usds-futures):
 //   GET    /fapi/v1/exchangeInfo     public, cached 1 h   LOT_SIZE, MARKET_LOT_SIZE, PRICE_FILTER
 //   GET    /fapi/v1/klines           public, cached 15 s  sparkline

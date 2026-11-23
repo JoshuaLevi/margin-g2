@@ -1,7 +1,7 @@
 // npm run smoke:binance: one signed, read-only call to the Binance TESTNET to prove the key works.
-// Futures (default): GET /fapi/v3/account on the configured host; when that host refuses the
-// key, it tries the other futures testnet host and says which one to set. Spot: GET /api/v3/account.
-// Prints balances and open positions, never the key.
+// Spot (default): GET /api/v3/account. Futures (BINANCE_MARKET=futures): GET /fapi/v3/account on
+// the configured host; when that host refuses the key, it tries the other futures testnet host and
+// says which one to set. Prints balances and open positions, never the key.
 import { existsSync } from 'node:fs'
 import { binanceMarket, parseSymbols } from '../server/app'
 import { BinanceError, createBinanceClient, type BinanceKeys } from '../server/binance/client'

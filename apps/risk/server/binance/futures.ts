@@ -11,8 +11,8 @@
 //   GET    /fapi/v1/order            signed               fill price when the order answer has none
 //   POST   /fapi/v1/algoOrder        signed               STOP_MARKET / TAKE_PROFIT_MARKET, closePosition
 //   DELETE /fapi/v1/algoOrder        signed               cancel a replaced stop or take profit
-// Since 9 Dec 2025 conditional orders (STOP_MARKET, TAKE_PROFIT_MARKET, ...) live in the Algo
-// Service (change log 2025-11-06), so stops go through /fapi/v1/algoOrder, not /fapi/v1/order.
+// Conditional orders (STOP_MARKET, TAKE_PROFIT_MARKET, ...) moved to the Algo Service (USD-M
+// futures change log), so stops go through /fapi/v1/algoOrder, not /fapi/v1/order.
 import { formatQty } from '../../shared/format'
 import { riskLine } from '../../shared/risk'
 import type { ExecResult } from '../../shared/types'

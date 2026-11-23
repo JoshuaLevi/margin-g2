@@ -1,5 +1,5 @@
 // Made-up answers in the exact shapes the APIs return (checked against the live public
-// endpoints on 21 Nov 2026: testnet.binance.vision exchangeInfo/klines, api.hyperliquid.xyz
+// endpoints: testnet.binance.vision exchangeInfo/klines, api.hyperliquid.xyz
 // clearinghouseState/candleSnapshot). Numbers are invented; no real account is in here.
 import type { Route } from './fake-http'
 

@@ -1,76 +1,163 @@
 # Margin
 
-Code name and folder: `apps/risk`.
+A trading session on the Even G2 lens. You see one position: its P&L since the session started, how far your stop is, and what the stop would cost if it fired now. You say "close half", a card tells you in plain words what will happen and where it goes, and one tap sends it. Orders go only to the Binance spot testnet, and a partial close keeps your stop on what is left.
 
-A trading session on the Even G2 lens. You see one position, how far it is from liquidation, and a voice command you confirm with one tap. Orders go only to a Binance testnet: the spot testnet (GitHub login; the path that works from the Netherlands, tested end to end on 22 Nov 2026) or the USD-M futures testnet where Binance serves your country. Hyperliquid is read-only.
+Built for the Heads Up hackathon (Even Realities x TVM Ventures x Daos Hub). Tracks: **3 Exchanges & Stocks** (Binance) and **2 Crypto & DeFi** (Hyperliquid, read-only). Even's own brief for this moment: "Follow PnL, positions and price alerts during a trading session; confirm quick actions."
 
-Part of the Heads Up hackathon (Even Realities x TVM Ventures x Daos Hub, 23-29 Nov 2026). Tracks: **3 Exchanges & Stocks** (Binance) and **2 Crypto & DeFi** (Hyperliquid). Even's own brief for this moment: "Follow PnL, positions and price alerts during a trading session; confirm quick actions."
+Code folder: `apps/risk`. Privacy and safety in full: [`/privacy`](server/privacy.ts), served by the Margin server.
 
-## What it does
+| Session | Alert | Confirm | Filled |
+| --- | --- | --- | --- |
+| ![Session page: BTC 0.15 spot, P&L this session, entry, stop meter, what the stop costs](docs/screens/01-session.png) | ![Alert: STOP 1.8% AWAY, the session P&L under it, the suggested action](docs/screens/03-alert.png) | ![Confirm card: Close 0.075 BTC long, 0.075 BTC left, stop 60,000 covers it](docs/screens/05-confirm-close-half.png) | ![Filled: sold 0.075 BTC, stop 60,000 kept on 0.075 BTC](docs/screens/06-filled-stop-kept.png) |
 
-- **Session page.** One position, large: symbol, side, size, and PnL with ▲ or ▼. Below it, the distance to liquidation as a meter of 20 glyphs (`█` for what is left, `━` for what is used, half a percent per glyph). Then margin, a sparkline tile that redraws only when a new candle closes, and freshness ("now", or "15 s ago" when an answer is late, in 5 s steps so the lens stays still between polls). The page says when data is stale or a venue fails.
-- **Alert.** When liquidation (in the spot fallback, your stop) comes within the threshold, 2 % by default as in Cielo's Hyperliquid alerts, the lens turns into the alert. One number shows at full brightness ("LIQ 1.8% AWAY") with one suggested action: tap to close half.
-- **Swipe** to move between positions on Binance and Hyperliquid.
-- **Quiet page.** After 15 s without input only one small corner value stays: PnL or the liquidation distance. Any input brings the full page back, and an alert wakes it.
-- **Write by voice.** Tap and say "close half", "close all", "stop at 58,500" or "take profit at 64,000". The server transcribes and reads the command. A confirm card then says in plain words what will happen, Trust Wallet style: "Close 0.125 BTC long on TESTNET?", the destination and the cap, `> Yes   No`. Yes places a reduce-only order on the futures testnet and shows a "Filled" frame with the fill price. A stop or take profit is set through Binance's Algo endpoint as a `closePosition` order, and the lens says "Set". Anything unclear asks again. The menu (tap, then hold) has Close half and Close all without voice.
-- **Phone page.** Shows the status of each key, the alert threshold, the size cap, the Hyperliquid address, and the recent actions log.
+| Hyperliquid, read-only | Quiet |
+| --- | --- |
+| ![Hyperliquid position, read-only: ETH short 10x, liquidation 10.8% away](docs/screens/02-session-readonly.png) | ![Quiet page: one small P&L value in the corner](docs/screens/10-quiet.png) |
 
-## Safety (visible in the demo)
+The pictures are simulator screenshots in DEMO mode (made-up prices, labelled DEMO on the lens). The real path shows the same pages with your Binance testnet account.
 
-- **Testnet only, in code.** The Binance client asserts a testnet host on every request (`demo-fapi.binance.com`, `testnet.binancefuture.com`, or `testnet.binance.vision` for the spot fallback) and refuses every mainnet host by name (`server/binance/guard.ts`, tested). No setting can point it elsewhere.
-- **Reduce-only.** Futures: market closes carry `reduceOnly=true` (in hedge mode only the closing `positionSide` is accepted), and stops and take profits are `closePosition` orders, which can never add to a position. Spot fallback: Margin only sells what you hold. The planner rounds down to the exchange step. Stops sit below a long's price and above a short's, and never past liquidation.
-- **Size cap.** Every order is checked against a cap shown on the confirm card (phone page, upper limit `RISK_MAX_ORDER_USD`, default 10,000 USDT). It is checked again just before sending.
-- **Every write is confirmed on the lens.** The plan is stored on the server, used once, and expires after 30 s. A double tap cannot send it twice. If the position shrank in the meantime, nothing is sent.
-- **Hyperliquid is read-only.** Margin only uses the public info endpoint with `clearinghouseState` and `candleSnapshot`. It has no code for `/exchange`.
-- **Strangers get nothing.** A device must type the deployment's access code (`ACCESS_CODE`) once on the phone page before Margin shows a position, sends an order, or spends OpenRouter credit for it. Constant-time compare, 5 wrong tries per 15 minutes per IP and per device, only a fingerprint stored, and a new code locks every device out. On Vercel without a code of at least 12 characters every device route answers 503 and `/api/health` says why. DEMO (`?demo=1`) works without the code, on the made-up venue only: such a request never reaches Binance, Hyperliquid or OpenRouter.
-- **TESTNET badge** on every position, **DEMO** on every page in DEMO mode, **READ-ONLY** on Hyperliquid.
-- Not financial advice. The suggested action is a rule (close half near liquidation), not a prediction.
+## The moment
+
+You are in a trading session with one position open. Your phone is in your pocket and your hands are busy.
+
+1. **Glance.** The lens shows the position large: P&L since this session started, your entry from your own fills, a meter of the distance to your stop, and what that stop would cost from here ("-278 USDT if hit"). After 15 seconds without input only one small corner value stays.
+2. **Alert.** When the price comes within 2 % of your stop (you set the threshold), the lens turns into one number, `STOP 1.8% AWAY`, with one suggested action: close half.
+3. **Say it.** Tap and say "close half", "close all", "close 25 percent", "stop at 60,500" or "take profit at 64,000". The server transcribes it and a rule parser reads it; anything unclear asks again.
+4. **Confirm.** A card says where the order goes and what happens, Trust Wallet style: `-> Binance spot TESTNET · cap 10,000 USDT`, `Close 0.075 BTC long on TESTNET?`, `0.075 BTC left · stop 60,000 covers it`, `> Yes   No`.
+5. **Done.** Yes sends a reduce-only order and the lens shows `Filled`, the fill price, and `Stop 60,000 kept on 0.075 BTC`.
+
+Swipe moves between your Binance and Hyperliquid positions. The menu (tap, then hold) has Close half and Close all without voice.
+
+## What sets it apart
+
+- **It writes, safely.** Real orders on the Binance spot testnet, not paper trades, each one behind a plain-language confirm card on the lens.
+- **Voice plus one tap.** You speak the action and confirm it with a tap; the card shows the destination and the size cap first.
+- **Your stop survives a partial close.** On spot a stop holds the coins it would sell, so a naive "close half" cancels it and leaves the rest unprotected. Margin lifts the stop, sells, and sets it again on exactly what is left; if the sale fails, the stop goes back first.
+- **One card, one order.** The plan behind a card is claimed atomically in the store, so a double tap, or two server instances, cannot send it twice. A lost answer from Binance is looked up by the order's client id instead of guessed.
+- **A session that means something on spot.** No liquidation on spot, so Margin shows what does exist: P&L since the session started (including what you sold), your cost basis from your own fills, and the money between the price and your stop.
+
+## Try it in 2 minutes
+
+**Without any key (DEMO, made-up data).** In the repo root `npm install`, then in `apps/risk`:
+
+```bash
+npm run verify:sim     # starts the server, the dev server and the official Even Hub simulator, walks the whole flow
+```
+
+It ends with `verify-sim passed` and leaves a screenshot of every key page in `demo/verify/`. To click through yourself: `npm run server`, `npm run dev` and `npm run simulate:demo` in three terminals. DEMO runs the real spot code against an in-memory testnet; nothing leaves the server.
+
+**With your own Binance spot testnet key (virtual money).**
+
+1. Open https://testnet.binance.vision, choose **Log In with GitHub**, then **Generate HMAC_SHA256 Key**. Copy the API key and the secret (shown once).
+2. In `apps/risk`: `cp .env.example .env`, then fill in `BINANCE_TESTNET_API_KEY` and `BINANCE_TESTNET_API_SECRET`. Leave `BINANCE_MARKET` empty (spot is the default).
+3. `npm run smoke:binance` should print `ok   signed call to https://testnet.binance.vision (spot testnet)` and your BTC and ETH balances.
+4. The testnet gives a new account test coins, for example 1 BTC, which is more than the default 10,000 USDT size cap. Add `RISK_MAX_ORDER_USD=100000` to `.env` to close half of it, or keep the cap and watch Margin refuse: that is the cap working.
+5. `npm run server`, `npm run dev` and `npm run simulate` in three terminals. On the lens: tap and say "stop at" a price a little under the market (the listen page suggests one), confirm with a tap, then say "close half".
+
+Voice needs `OPENROUTER_API_KEY` (the simulator feeds your Mac's microphone to the app). Without it the menu still has Close half and Close all. Every step, with the official pages: [SETUP.md](SETUP.md).
 
 ## How it works
 
-```
-G2 lens (WebView app, src/)          Risk server (server/, Hono)                  Services
-  session machine, screens  --poll-->  /api/me/positions  -- signed REST -->       Binance futures testnet
-  mic PCM -> WAV            --POST-->  /api/me/voice      -- info POST -->         Hyperliquid (public)
-  confirm card -> Yes       --POST-->  /api/me/orders     -- transcribe/parse -->  OpenRouter
+```mermaid
+flowchart LR
+  subgraph Glasses["Even G2 and the Even app"]
+    Lens["Lens app (src/)<br/>session state machine, pages"]
+    Phone["Phone page (src/phone.ts)<br/>access code, settings, actions log"]
+  end
+  subgraph Server["Margin server (server/, Hono on Node or Vercel)"]
+    Routes["/api/me/* routes"]
+    Planner["Planner<br/>plain words, size cap, keep the stop"]
+    Venues["Venues<br/>spot (default), futures, Hyperliquid, DEMO"]
+    Guard{"Testnet guard<br/>allowlist in code"}
+    Store[("Store<br/>Supabase or a local file")]
+  end
+  Lens -- "positions every 4 s, voice WAV, Yes" --> Routes
+  Phone --> Routes
+  Routes --> Planner --> Store
+  Routes --> Venues --> Guard --> Binance["Binance spot testnet<br/>signed REST"]
+  Venues --> HL["Hyperliquid info API<br/>read-only"]
+  Routes --> OR["OpenRouter<br/>transcript, data_collection deny"]
 ```
 
-Binance has two testnet venues. From the Netherlands only the spot testnet works (`BINANCE_MARKET=spot`): Binance refuses Dutch IP addresses for the account that the futures testnet needs. On 22 Nov 2026, against the real spot testnet, close half on ETH filled, a stop was set, close all on BTC was refused over the cap, and Hyperliquid refused as read-only, both locally and from Vercel (region Paris; Binance blocks US regions). The USD-M futures venue (`BINANCE_MARKET=futures`, the code default: `/fapi/v3/positionRisk`, `/fapi/v1/symbolConfig` for leverage, `/fapi/v1/openAlgoOrders`, `/fapi/v1/order`, `/fapi/v1/algoOrder`). `BINANCE_MARKET=spot` switches to the spot testnet fallback, where the risk line is your stop and PnL runs against your average entry.
+A spoken close half, end to end:
 
-- `shared/`: types, risk math, formatting and the rule-based command parser. The server and the lens share them.
-- `server/binance/`: HMAC SHA256 signing, the testnet guard, the futures venue (main) and the spot venue (fallback). `server/hyperliquid.ts`: the read-only venue. `server/demo.ts`: made-up positions for `?demo=1`. `server/planner.ts`: intent plus position gives a plan in plain words, or a reason not to. `server/app.ts`: the routes.
-- `src/session/machine.ts`: the lens as a pure state machine (data and gestures in, effects out). `src/lens/screens.ts`: every page. `src/lens/pacer.ts`: at most one text container changes per beat. `src/controller.ts`: polling, the microphone, orders and frames.
-- The server polls REST, with caches for exchange rules, trades and candles, because Vercel functions cannot hold a websocket. The websocket hosts are listed in the guard for a later long-running server.
-- Run, test and verify: see [SETUP.md](SETUP.md). `npm test`, `npm run typecheck`, `npm run build`, `npm run verify:sim`.
+```mermaid
+sequenceDiagram
+  participant W as Wearer
+  participant L as Lens
+  participant S as Margin server
+  participant B as Binance spot testnet
+  W->>L: tap, "close half"
+  L->>S: POST /api/me/voice (WAV)
+  S->>S: transcribe (OpenRouter), rule parser, planner
+  S-->>L: confirm card: destination, cap, "0.075 BTC left · stop 60,000 covers it"
+  W->>L: tap Yes
+  L->>S: POST /api/me/orders (plan id)
+  S->>S: claim the plan atomically, check position, orders and cap again
+  S->>B: cancel the stop that holds the coins
+  S->>B: MARKET SELL 0.075 (client order id from the plan)
+  S->>B: STOP_LOSS 60,000 on the 0.075 left
+  S-->>L: Filled, stop kept
+```
+
+- `shared/`: types, risk math, number formatting and the rule-based command parser, shared by the server and the lens.
+- `server/binance/`: HMAC SHA256 signing, the testnet guard, the spot venue (the main path) and the USD-M futures venue (optional). `server/hyperliquid.ts`: the read-only venue. `server/demo-exchange.ts`: the in-memory spot testnet behind DEMO.
+- `server/planner.ts`: intent plus position gives a plan in plain words, or a reason not to. `server/plan-claim.ts`: one card, one order. `server/session.ts`: P&L since the session started. `server/app.ts`: the routes. `server/privacy.ts`: the privacy page.
+- `src/session/machine.ts`: the lens as a pure state machine (data and gestures in, effects out). `src/lens/screens.ts`: every page. `src/controller.ts`: polling, the microphone, orders and the Filled frames.
+- The server polls REST with short caches (exchange rules, fills, candles), because a Vercel function cannot hold a websocket.
+
+## Safety
+
+- **Testnet only, in code.** Every Binance request passes `assertTestnetUrl` (`server/binance/guard.ts`): an allowlist of testnet origins, with the main Binance hosts refused by name. No setting can point Margin at real money. Tested.
+- **Only reduces.** On spot Margin only sells what you hold and never buys; it never sells coins another open order holds. On futures, closes are `reduceOnly` (hedge mode: the closing `positionSide`) and stops are `closePosition`.
+- **Your stop stays.** A partial close sets every stop it had to lift again on what is left. A take profit never lifts a stop. When an order fails after a stop was lifted, the stop is put back before the error reaches the lens, and the lens says so.
+- **Size cap.** Every order is checked against your cap (phone page, at most `RISK_MAX_ORDER_USD`) when the card is made and again just before it is sent.
+- **Confirm card with the destination.** Nothing is written without Yes on the lens. The card names the venue, TESTNET and your cap, and says what happens in plain words. It is used once and expires after 30 seconds. If the position, its orders or the price changed so that the order no longer fits, nothing is sent.
+- **Access code.** A device must type the deployment's access code once on the phone page before Margin shows a position, sends an order or spends voice credit. On Vercel the server refuses every device route while the code is missing.
+- **Hyperliquid is read-only.** Margin only calls the public info endpoint and has no code for `/exchange`.
+- **Not financial advice.** The suggestion on an alert is a fixed rule (close half near your stop), not a prediction. Margin never tells you what to buy or sell.
 
 ## Privacy
 
-- Keys stay on the server, in environment variables. The glasses and the phone page never see them, and no error or log prints them (tested).
-- Voice: up to 5 seconds of audio per command goes to OpenRouter for transcription and is not stored. The transcript and the action go into a short log of the last 20 entries for the phone page.
-- Hyperliquid: only the address you enter. Answers are not stored; candles are cached in memory for 15 s.
-- The store (local file, or Supabase when deployed) holds device secrets as hashes, settings, the session baseline, plans for 30 s, the actions log, and which devices typed the access code (a fingerprint of the code, never the code; wrong tries for 15 minutes under a hash of the IP, never the IP itself).
+Keys stay on the server, in environment variables; the glasses and the phone page never see them and no log prints them (tested). One spoken command, at most 5 seconds of audio, goes to OpenRouter for a transcript with `data_collection: deny` and is not kept; silence never leaves the server. The store keeps your settings, the last 20 actions, the session's starting prices and a confirm card's plan until it is used or expires. **Forget my data** on the phone page deletes all of it. The full list, with how long each item stays and every service involved, is on the server's `/privacy` page.
 
-## What existed before 23 Nov 2026
+## Honest limits
 
-The build week starts on 23 Nov 2026. All of this was written before it:
+- **A session, not a pager.** Even Hub apps run in the foreground only: Margin watches your position while it is open on the glasses and cannot warn you when it is closed.
+- **Spot, so no liquidation on Binance.** The Binance futures testnet needs a Binance account, which Binance refuses from the Netherlands, where Margin was built. The spot testnet works everywhere, so it is the main path: the meter is the distance to your own stop. The futures venue (leverage and the liquidation price as the meter) is implemented and tested against recorded answers in Binance's official shapes, but has not run against a live account. Hyperliquid shows real liquidation distances, read-only.
+- **Testnet money, one testnet key per server.** Everyone admitted with the access code sees and trades the same testnet account. A product for many traders needs per-user keys (trade-only, withdrawals off, encrypted at rest), which Margin does not have yet.
+- **Gifted coins have no entry.** The testnet's starting coins were never bought, so Margin says "entry unknown" until your own fills explain the holding. P&L since the session started always works.
+- **Simulator first.** Margin runs in the official Even Hub simulator; it has not yet been tested on G2 hardware or with the R1 ring. The microphone path is unit-tested, and the simulator feeds the Mac's microphone.
+- **On spot a stop and a take profit cannot hold the same coins** (Binance would need an OCO order list). Margin keeps the stop.
+- **DEMO stops never fire**, and DEMO's prices are made up.
 
-- `packages/core` (renderer, gestures, frames, rasterizer, PNG, mic, WAV, storage, heartbeat, shell): extracted from our earlier Even Hub app Next.
-- `packages/server` (env, OpenRouter, store, pairing, CORS) and this app's skeleton: written 21-22 Nov 2026.
-- This app as described above (Binance futures and spot testnet venues, Hyperliquid venue, DEMO, planner, voice flow, lens pages, phone page, tests, verify:sim): written 21-22 Nov 2026 in the prep round, on branch `feature/risk`. Everything committed after 22 Nov 2026 is build-week work.
+## Feature requests (up to five)
 
-## Feature requests (up to 5)
+For Even Realities:
 
-<!-- What the APIs we used were missing. Fill in during the build week. -->
+1. **A wake-up for Hub apps in the background.** A risk warning only helps while the app is in front. One high-priority wake-up per session would let a risk tool warn a wearer who switched apps.
+2. **Faster text updates.** About one text change per second keeps the bridge stable. A live P&L next to a meter and a countdown needs more.
+3. **A confirm gesture for money actions.** A tap confirms and a double tap is the system exit. A long press or a ring press that apps can claim for "confirm" would make an accidental order less likely.
+4. **Platform speech-to-text with confidence.** Short commands such as "close half" would gain from an Even transcript with a confidence score, so an app can refuse an unclear number instead of guessing.
+5. **Documented R1 ring events.** A documented ring press and swipe, so the same confirm works from the ring.
 
-## Run
+## Built with
+
+- TypeScript, Vite, Vitest, Hono and `@hono/node-server`, tsx and esbuild.
+- Even Hub SDK, Even Hub CLI and the Even Hub simulator.
+- `packages/core`, our shared G2 library: the renderer with text pacing, gestures, frames, the rasterizer and PNG, the microphone and WAV, storage, the shell, and the simulator scripts.
+- `packages/server`, our shared backend kit: environment checks, the OpenRouter client with a silence gate, the key-value store (file or Supabase), device pairing, the access code gate, CORS and the Vercel build.
+- Services: Binance spot testnet REST (and the USD-M futures testnet, optional), the Hyperliquid info API, OpenRouter (`google/gemini-3.1-flash-lite` for transcripts), Supabase (store, when deployed) and Vercel (hosting).
+
+## Run and verify
 
 ```bash
 npm install                 # in the repo root
 cp .env.example .env        # fill in, see SETUP.md
-npm run check:setup
-npm run server              # http://localhost:8792
+npm run check:setup         # lists every variable as ok, MISSING or optional, never a value
+npm run server              # http://localhost:8792 (privacy page: /privacy)
 npm run dev                 # http://localhost:5192
-npm run simulate            # official Even Hub simulator (real path)
-npm run simulate:demo       # same, with made-up DEMO positions
+npm run simulate            # official Even Hub simulator, real path
+npm run simulate:demo       # the same with DEMO data
 npm test && npm run typecheck && npm run build && npm run verify:sim
 ```

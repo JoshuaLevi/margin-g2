@@ -88,6 +88,15 @@ describe('interpret: rules first, AI only as a fallback', () => {
     expect(ai.calls).toBe(0)
   })
 
+  it('a close whose size the rules cannot read is asked again: the AI never picks the size', async () => {
+    // Found by the voice eval: "sell 10 ETH" heard as "sell 10f", and "close 200%", became close all.
+    const ai = fakeAi('{"action":"close","fraction":1}')
+    for (const heard of ['sell 10f', 'close 200%', 'close']) {
+      expect(await interpret(heard, SYMBOLS, ai)).toMatchObject({ ok: false, reason: 'needs-amount', message: 'Close half or close all?', via: 'rules' })
+    }
+    expect(ai.calls).toBe(0)
+  })
+
   it('maps an unusual phrase through the AI and validates its JSON', async () => {
     const ai = fakeAi('{"action":"close","fraction":0.5,"price":null,"symbol":"btc"}')
     expect(await interpret('lighten up by half on the coin', SYMBOLS, ai)).toMatchObject({ ok: true, intent: { kind: 'close', fraction: 0.5 }, symbol: 'BTC', via: 'ai' })

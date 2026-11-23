@@ -30,11 +30,19 @@ function fromAi(text: string): { intent: Intent; symbol: string | null } | null 
   return { intent, symbol }
 }
 
+/**
+ * May the AI fallback read this phrase? Not when the rules read it, and not when they only need one
+ * more detail ("Stop at what price?", "Close half or close all?"): the AI must not invent the
+ * missing number. The voice eval found why the size counts too: "sell 10 ETH" heard as "sell 10f",
+ * and "close 200%", both became close all through the AI.
+ */
+export function aiMayDecide(rules: Parsed): boolean {
+  return !rules.ok && rules.reason !== 'empty' && rules.reason !== 'needs-price' && rules.reason !== 'needs-amount'
+}
+
 export async function interpret(text: string, symbols: readonly string[], ai: OpenRouter | null): Promise<Reading> {
   const rules = parseCommand(text, symbols)
-  // The rules are trusted when they read something, and also when they only need one more
-  // detail ("Stop at what price?"): the AI must not invent the missing number.
-  if (rules.ok || rules.reason === 'empty' || rules.reason === 'needs-price' || !ai) return { ...rules, via: 'rules' }
+  if (!aiMayDecide(rules) || !ai) return { ...rules, via: 'rules' }
   const answer = await ai.chat(
     [
       { role: 'system', content: SYSTEM },

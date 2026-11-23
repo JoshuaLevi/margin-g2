@@ -317,7 +317,7 @@ function stopCardPage(s: State, kind: 'confirm' | 'sending', plan: PlanView, cho
 }
 
 /** Filled with the chart: the fill price as a LIT tick, the stop that stays LIT. */
-function filledPage(s: State, r: Extract<ExecResult, { kind: 'filled' }>, tag: string): ScreenSpec | null {
+function filledPage(s: State, r: Extract<ExecResult, { kind: 'filled' }>, hint: string): ScreenSpec | null {
   const p = positionsOf(s).find((x) => x.symbol === r.symbol && x.writable) ?? null
   const chart = p ? chartFor(p, { kind: 'filled', result: r }) : null
   if (!chart) return null
@@ -329,7 +329,7 @@ function filledPage(s: State, r: Extract<ExecResult, { kind: 'filled' }>, tag: s
     text(4, 'venue', 132, r.venueLabel, 2, HALF),
     image(5, 'chart', CHART.x, CHART.y, CHART.width, CHART.height, chart.key),
     ...(kept ? [text(6, 'l3', 176, kept.text, kept.brightness)] : []),
-    text(kept ? 7 : 6, 'hint', 248, `Tap: back${tag}`, 1),
+    text(kept ? 7 : 6, 'hint', 248, hint, 1),
   ])
 }
 
@@ -401,7 +401,9 @@ export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec
     case 'done': {
       if (m.kind !== 'done') return statusPage(s, 'empty', now)
       const r = m.result
-      const filled = r.kind === 'filled' ? filledPage(s, r, tag) : null
+      // Said only for the ring: a temple tap is the default, and the event may not say at all.
+      const back = `${m.via === 'ring' ? 'Yes · via R1 ring · ' : ''}Tap: back${tag}`
+      const filled = r.kind === 'filled' ? filledPage(s, r, back) : null
       if (filled) return filled
       const frame = CELEBRATION[Math.min(CELEBRATION.length - 1, Math.floor((now - m.startedAt) / FRAME_MS))]!
       const title = r.kind === 'filled' ? 'Filled' : 'Set'
@@ -417,7 +419,7 @@ export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec
         text(3, 'l1', FRAME.y + 44, l1, 3, w, x),
         text(4, 'l2', FRAME.y + 88, l2, 2, w, x),
         ...(kept ? [text(5, 'l3', FRAME.y + 132, kept.text, kept.brightness, w, x)] : []),
-        text(kept ? 6 : 5, 'hint', 248, `Tap: back${tag}`, 1),
+        text(kept ? 6 : 5, 'hint', 248, back, 1),
       ])
     }
     case 'notice': {

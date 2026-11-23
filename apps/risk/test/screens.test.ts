@@ -235,6 +235,13 @@ describe('lens pages', () => {
     }
   })
 
+  it('the done page says "Yes · via R1 ring" only when the Yes came from the ring', () => {
+    const result: ExecResult = { kind: 'set', what: 'stop', stopPrice: 1_640, quantity: '0.0396', symbol: 'ETH', venueLabel: 'Binance spot TESTNET', orderId: 11_918_092, status: 'NEW' }
+    const hint = (via?: 'ring' | 'right' | 'left') => content(buildScreen({ ...withData([position()]), mode: { kind: 'done', result, startedAt: T0, ...(via ? { via } : {}) } }, T0 + 2_000), 'hint')
+    expect(hint('ring')).toBe('Yes · via R1 ring · Tap: back')
+    for (const via of ['right', 'left', undefined] as const) expect(hint(via)).toBe('Tap: back')
+  })
+
   it('the listen page says the audio is not kept, once, while the microphone is open; nothing is cut', () => {
     const live = spotEth({ id: 'binance:ETHUSDT', venueLabel: 'Binance spot TESTNET', size: 0.1875, sizeText: '0.1875', markPrice: 1_715, stopPrice: 1_630, risk: { kind: 'stop', price: 1_630, distance: 0.05, quantity: 0.1875, amount: 16 } })
     const short = spotEth({ id: 'binance:ETHUSDT', venueLabel: 'Binance', sizeText: '2' })

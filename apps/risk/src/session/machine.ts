@@ -1,7 +1,7 @@
 // The trading session on the lens as a pure state machine: data and gestures in, a new state
 // and a list of effects out. The controller runs the effects (network, microphone, timers)
 // and feeds the answers back. Tested without a bridge in test/machine.test.ts.
-import type { Gesture } from '@headsup/core/glasses/input'
+import type { Gesture, TapSource } from '@headsup/core/glasses/input'
 import { nextAlerting } from '../../shared/risk'
 import type { Corner, ExecResult, Intent, Interpretation, PlanView, PositionView, PositionsResponse } from '../../shared/types'
 
@@ -26,8 +26,9 @@ export type Mode =
   | { readonly kind: 'thinking'; readonly heard: string | null; readonly positionId: string; readonly startedAt: number }
   /** `shownAt`: taps in the first ARM_MS after a card appears do not count. */
   | { readonly kind: 'confirm'; readonly plan: PlanView; readonly choice: 'yes' | 'no'; readonly shownAt: number }
-  | { readonly kind: 'sending'; readonly plan: PlanView }
-  | { readonly kind: 'done'; readonly result: ExecResult; readonly startedAt: number }
+  /** `via`: where the Yes came from (the R1 ring or a temple), when the event said. */
+  | { readonly kind: 'sending'; readonly plan: PlanView; readonly via?: TapSource }
+  | { readonly kind: 'done'; readonly result: ExecResult; readonly startedAt: number; readonly via?: TapSource }
   | { readonly kind: 'notice'; readonly title: string; readonly message: string; readonly heard: string | null; readonly retry: boolean; readonly until: number }
 
 export interface State {
@@ -48,7 +49,7 @@ export type Effect =
   | { readonly type: 'stopListening' }
   | { readonly type: 'cancelListening' }
   | { readonly type: 'plan'; readonly positionId: string; readonly intent: Intent; readonly source: 'menu' | 'alert' }
-  | { readonly type: 'execute'; readonly planId: string }
+  | { readonly type: 'execute'; readonly planId: string; readonly via?: TapSource }
   | { readonly type: 'cancelPlan'; readonly planId: string; readonly reason: 'no' | 'timeout' }
   | { readonly type: 'refresh' }
   | { readonly type: 'corner'; readonly corner: Corner }
@@ -176,7 +177,10 @@ export function onGesture(prev: State, g: Gesture, now: number): Step {
       if (now - m.shownAt < ARM_MS) return [s, []]
       if (g.type === 'swipe') return [{ ...s, mode: { ...m, choice: m.choice === 'yes' ? 'no' : 'yes' } }, []]
       if (g.type !== 'tap') return [s, []]
-      if (m.choice === 'yes') return [{ ...s, mode: { kind: 'sending', plan: m.plan } }, [{ type: 'execute', planId: m.plan.id }]]
+      if (m.choice === 'yes') {
+        const via = g.source ? { via: g.source } : {}
+        return [{ ...s, mode: { kind: 'sending', plan: m.plan, ...via } }, [{ type: 'execute', planId: m.plan.id, ...via }]]
+      }
       return [{ ...s, mode: notice('Cancelled', 'Nothing was sent.', now, { ms: 2_500 }) }, [{ type: 'cancelPlan', planId: m.plan.id, reason: 'no' }]]
     case 'sending':
       return [s, []]
@@ -237,5 +241,5 @@ export type ExecOutcome =
 export function onExecuted(s: State, outcome: ExecOutcome, now: number): Step {
   if (s.mode.kind !== 'sending') return [s, []]
   if (!outcome.ok) return [{ ...s, mode: notice(outcome.unknown ? 'No answer' : 'Not placed', outcome.message, now, { ms: 10_000 }) }, [{ type: 'refresh' }]]
-  return [{ ...s, mode: { kind: 'done', result: outcome.result, startedAt: now } }, [{ type: 'celebrate' }, { type: 'refresh' }]]
+  return [{ ...s, mode: { kind: 'done', result: outcome.result, startedAt: now, ...(s.mode.via ? { via: s.mode.via } : {}) } }, [{ type: 'celebrate' }, { type: 'refresh' }]]
 }

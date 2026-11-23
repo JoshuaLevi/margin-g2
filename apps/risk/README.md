@@ -179,9 +179,9 @@ For Even Realities:
 
 1. **A wake-up for Hub apps in the background.** A risk warning only helps while the app is in front. One high-priority wake-up per session would let a risk tool warn a wearer who switched apps.
 2. **Faster text updates.** About one text change per second keeps the bridge stable. A live P&L next to a meter and a countdown needs more.
-3. **A confirm gesture for money actions.** A tap confirms and a double tap is the system exit. A long press or a ring press that apps can claim for "confirm" would make an accidental order less likely.
+3. **A press that is documented to reach the app.** The SDK already reports a long press and its release, and where a press came from (`eventSource`: the R1 ring or a temple); Margin reads it and its done page says `Yes · via R1 ring` when the Yes came from the ring. What we found no documentation for is which presses the system takes first: a double tap leaves the app, and a hold right after a tap opens the menu. One press guaranteed to reach the app would make a money confirm unambiguous.
 4. **Platform speech-to-text with confidence.** Short commands such as "close half" would gain from an Even transcript with a confidence score, so an app can refuse an unclear number instead of guessing.
-5. **Documented R1 ring events.** A documented ring press and swipe, so the same confirm works from the ring.
+5. **A table of the R1 ring's events.** The typings name `TOUCH_EVENT_FROM_RING`, but we found no description of which ring gestures exist and which events each one sends (press, double press, swipe, hold). The simulator's clicks arrive from the right temple, so today an app cannot test its ring path without a ring.
 
 ## Built with
 

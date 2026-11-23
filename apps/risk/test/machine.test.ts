@@ -92,6 +92,20 @@ describe('session machine', () => {
     expect(unknown.mode).toMatchObject({ kind: 'notice', title: 'No answer', message: 'The order may have gone through. Check the phone page before you try again.' })
   })
 
+  it('remembers where the Yes came from, from the card to the done page; no source, no field', () => {
+    const confirm = m.onInterpretation({ ...withData([position()]), mode: { kind: 'thinking', heard: null, positionId: 'demo:BTC', startedAt: T0 } }, { kind: 'plan', heard: 'close half', plan: planView() }, T0)
+    const filled = { kind: 'filled' as const, side: 'SELL' as const, quantity: '0.075', symbol: 'BTC', avgPrice: 61_000, notional: 4_575, quote: 'USDT', venueLabel: 'Binance DEMO', protection: [] }
+    const [ring, effects] = m.onGesture(confirm, { type: 'tap', source: 'ring' }, T0 + 900)
+    expect(ring.mode).toMatchObject({ kind: 'sending', via: 'ring' })
+    expect(effects).toEqual([{ type: 'execute', planId: 'p1', via: 'ring' }])
+    expect(m.onExecuted(ring, { ok: true, result: filled }, T0 + 2_000)[0].mode).toMatchObject({ kind: 'done', via: 'ring' })
+    const [temple] = m.onGesture(confirm, { type: 'tap', source: 'right' }, T0 + 900)
+    expect(m.onExecuted(temple, { ok: true, result: filled }, T0 + 2_000)[0].mode).toMatchObject({ kind: 'done', via: 'right' })
+    const [plain, plainEffects] = m.onGesture(confirm, tap, T0 + 900)
+    expect(plain.mode).not.toHaveProperty('via')
+    expect(plainEffects).toEqual([{ type: 'execute', planId: 'p1' }])
+  })
+
   it('a confirm card is armed only 700 ms after it appears: an earlier tap or swipe does nothing', () => {
     const shown = T0 + 5_000
     const confirm = m.onInterpretation({ ...withData([position()]), mode: { kind: 'thinking', heard: null, positionId: 'demo:BTC', startedAt: T0 } }, { kind: 'plan', heard: 'close half', plan: planView() }, shown)

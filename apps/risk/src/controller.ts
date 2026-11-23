@@ -182,7 +182,7 @@ export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> 
           .then(interpretation, failInterpretation)
         return
       case 'execute':
-        log.info('order confirmed on the lens')
+        log.info(`order confirmed on the lens${effect.via ? ` via=${effect.via}` : ''}`)
         void ensureApi()
           .then((a) => a.post<{ ok: true; result: ExecResult }>(withDemo('/api/me/orders', demo), { planId: effect.planId }))
           .then(

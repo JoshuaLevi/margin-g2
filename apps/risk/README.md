@@ -151,7 +151,7 @@ sequenceDiagram
 
 ## Privacy
 
-Keys stay on the server, in environment variables; the glasses and the phone page never see them and no log prints them (tested). One spoken command, at most 5 seconds of audio, goes to OpenRouter for a transcript with `data_collection: deny` and is not kept; silence never leaves the server. The store keeps your settings, the last 20 actions, the session's starting prices and a confirm card's plan until it is used or expires. **Forget my data** on the phone page deletes all of it. The full list, with how long each item stays and every service involved, is on the server's `/privacy` page.
+Keys stay on the server, in environment variables; the glasses and the phone page never see them and no log prints them (tested). One spoken command, at most 5 seconds of audio, goes to OpenRouter for a transcript with `data_collection: deny` and is not kept, and the lens says so while the microphone is open (`audio not kept` on the listen page); silence never leaves the server. The store keeps your settings, the last 20 actions, the session's starting prices and a confirm card's plan until it is used or expires. **Forget my data** on the phone page deletes all of it. The full list, with how long each item stays and every service involved, is on the server's `/privacy` page.
 
 ## Honest limits
 

@@ -235,6 +235,21 @@ describe('lens pages', () => {
     }
   })
 
+  it('the listen page says the audio is not kept, once, while the microphone is open; nothing is cut', () => {
+    const live = spotEth({ id: 'binance:ETHUSDT', venueLabel: 'Binance spot TESTNET', size: 0.1875, sizeText: '0.1875', markPrice: 1_715, stopPrice: 1_630, risk: { kind: 'stop', price: 1_630, distance: 0.05, quantity: 0.1875, amount: 16 } })
+    const short = spotEth({ id: 'binance:ETHUSDT', venueLabel: 'Binance', sizeText: '2' })
+    for (const p of [live, short, hlShort()]) {
+      const spec = buildScreen({ ...withData([p]), mode: { kind: 'listen', startedAt: T0, positionId: p.id } }, T0 + 1_000)
+      const all = texts(spec)
+      expect(all.filter((t) => t.content.includes('audio not kept')).length).toBe(1)
+      for (const t of all) expect(fits(t.content, t.width)).toBe(true)
+      expect(all.filter((t) => t.content.endsWith('...'))).toEqual([])
+    }
+    // With a short destination the note sits on the destination line itself.
+    const spec = buildScreen({ ...withData([short]), mode: { kind: 'listen', startedAt: T0, positionId: short.id } }, T0 + 1_000)
+    expect(content(spec, 'title')).toBe('-> ETH LONG 2 · Binance · audio not kept')
+  })
+
   it('confirm notes about what stays protected fit on one line', () => {
     for (const note of ['0.25 BTC left · stop 57,000 covers it', '0.12345 BTC left · stop 157,000 covers 0.1', 'TP 64,000 ends · stop 57,000 covers the rest', 'Covers 0.2 of 0.5: other orders hold the rest', '0.00005 BTC left · too small for a stop', 'Your stop keeps the other 0.1 BTC']) {
       const state = { ...withData([position()]), mode: { kind: 'confirm' as const, plan: planView({ note }), choice: 'yes' as const, shownAt: T0 } }

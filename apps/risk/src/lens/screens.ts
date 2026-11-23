@@ -278,6 +278,16 @@ export function examples(p: PositionView | null): string {
   return `"stop at ${stop}" · "take profit at ${target}"`
 }
 
+/** Said on the lens while the microphone is open, as on /privacy: the command's audio is not kept. */
+export const AUDIO_NOTE = 'audio not kept'
+
+/** The note goes after the destination when it fits there, else after the examples, else instead of them. */
+function withAudioNote(head: string, hints: string): [string, string] {
+  if (fits(`${head} · ${AUDIO_NOTE}`, 576)) return [`${head} · ${AUDIO_NOTE}`, hints]
+  if (fits(`${hints} · ${AUDIO_NOTE}`, 576)) return [head, `${hints} · ${AUDIO_NOTE}`]
+  return [head, `Your voice: ${AUDIO_NOTE}`]
+}
+
 /** What DEMO "hears": close half first (the stop moves to the rest), then a tighter stop. */
 export function demoScript(p: PositionView | null, attempt: number): string {
   if (!p || attempt % 2 === 0) return 'close half'
@@ -365,7 +375,8 @@ export function buildScreen(s: State, now: number, voiceAttempt = 0): ScreenSpec
       if (m.kind === 'listen') {
         const left = Math.max(1, Math.ceil((m.startedAt + 5_000 - now) / 1000))
         const say = s.demo ? `DEMO plays: "${demoScript(p, voiceAttempt)}"` : 'Say "close half" or "close all"'
-        return rows('listen', [[destination(s, positionId), 2], [`Listening... ${left} s`, 4], [say, 2], [examples(p), 2]], `Tap: done · Swipe: cancel${tag}`, MENU_ITEMS)
+        const [head, hints] = withAudioNote(destination(s, positionId), examples(p))
+        return rows('listen', [[head, 2], [`Listening... ${left} s`, 4], [say, 2], [hints, 2]], `Tap: done · Swipe: cancel${tag}`, MENU_ITEMS)
       }
       const heard = m.kind === 'thinking' && m.heard ? `Heard: "${m.heard}"` : 'Working it out...'
       return rows('thinking', [[destination(s, positionId), 2], [heard, 4], [`Checking ${p?.symbol ?? 'the position'} on ${p?.venueLabel ?? 'the venue'}`, 2], [' ', 2]], `Swipe: cancel${tag}`, MENU_ITEMS)

@@ -72,7 +72,7 @@ export function parseClearinghouse(json: unknown): ClearinghouseSummary {
         marginMode: p.leverage?.type === 'isolated' ? ('isolated' as const) : ('cross' as const),
         marginUsed: p.marginUsed ? Number(p.marginUsed) : null,
         risk: riskLine('liq', side, mark, liq, size),
-        // Read-only: Risk does not read Hyperliquid orders.
+        // Read-only: Margin does not read Hyperliquid orders.
         stopPrice: null,
         takeProfitPrice: null,
         trading: null,
@@ -98,7 +98,7 @@ export interface HyperliquidOptions {
   readonly timeoutMs?: number
 }
 
-/** The only way Risk talks to Hyperliquid. */
+/** The only way Margin talks to Hyperliquid. */
 export async function info<T>(http: HttpFetch, body: { type: string } & Record<string, unknown>, timeoutMs = 8000): Promise<T> {
   if (!READ_ONLY_TYPES.has(body.type)) throw new HyperliquidError(`Refused: "${body.type}" is not a read-only Hyperliquid request`)
   const controller = new AbortController()

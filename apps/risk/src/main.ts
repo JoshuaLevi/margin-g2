@@ -1,11 +1,11 @@
-// Risk: glasses entry. The shell (packages/core) handles the bridge, the beat, gestures and
+// Margin: glasses entry. The shell (packages/core) handles the bridge, the beat, gestures and
 // the exit dialog; the controller runs the trading session; phone.ts draws the phone page.
 import { startShell } from '@headsup/core/app/shell'
 import { memoryStore } from '@headsup/core/app/storage'
 import { APP_NAME } from '../shared/brand'
 import { connectApi, type Api } from './api'
 import { isDemo, LOG_PREFIX } from './config'
-import { createRiskApp, TEXT_PRIORITY } from './controller'
+import { createMarginApp, TEXT_PRIORITY } from './controller'
 import { startPhonePage } from './phone'
 
 const demo = isDemo()
@@ -35,6 +35,6 @@ else void startShell({
     }
     const root = document.getElementById('app')
     if (root) startPhonePage(root, connect, demo)
-    return createRiskApp({ log: ctx.log, mic: ctx.mic, images: ctx.images, requestRender: ctx.requestRender, now: ctx.now, connect, timer: ctx.startTimer, demo })
+    return createMarginApp({ log: ctx.log, mic: ctx.mic, images: ctx.images, requestRender: ctx.requestRender, now: ctx.now, connect, timer: ctx.startTimer, demo })
   },
 })

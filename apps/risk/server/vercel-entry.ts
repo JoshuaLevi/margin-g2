@@ -10,6 +10,6 @@ import { createApp } from './app'
 
 // Without a valid ACCESS_CODE every device route answers 503 (DEMO excepted); say so once in the function log.
 const notice = accessNotice(process.env)
-if (notice) console.warn(`[risk] ${notice}`)
+if (notice) console.warn(`[margin] ${notice}`)
 
 export default handle(createApp({ store: storeFromEnv(process.env, '/tmp/risk-kv.json'), env: process.env, now: Date.now }))

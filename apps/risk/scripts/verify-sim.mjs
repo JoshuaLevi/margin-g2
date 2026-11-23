@@ -33,7 +33,7 @@ async function main() {
   const dev = startDevServer(WEB)
   await waitFor('dev server', async () => (await fetch(`http://127.0.0.1:${WEB}/`)).ok, 30_000, dev)
   const simulator = startSimulator(`http://127.0.0.1:${WEB}/${QUERY}`, SIM)
-  const sim = createSimClient(`http://127.0.0.1:${SIM}`, { prefix: '[risk]' })
+  const sim = createSimClient(`http://127.0.0.1:${SIM}`, { prefix: '[margin]' })
   await waitFor('simulator', () => sim.ping(), 30_000, simulator)
   simForDebug = sim
   await sim.waitForMarker('ready', 30_000)

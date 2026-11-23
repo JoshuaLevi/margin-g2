@@ -1,4 +1,4 @@
-// Risk math. Pure and side-aware; tested in test/risk.test.ts.
+// Risk math for Margin. Pure and side-aware; tested in test/risk.test.ts.
 import type { RiskLine, Side } from './types'
 
 /** Cielo's liquidation alert fires at 2 %: the default, settable on the phone page. */

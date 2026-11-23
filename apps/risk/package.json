@@ -1,9 +1,9 @@
 {
-  "name": "@headsup/risk",
+  "name": "@headsup/margin",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "A trading session on the lens: one position, distance to liquidation, a 2% alert, and a voice command you confirm with one tap (Binance futures testnet, Hyperliquid read-only).",
+  "description": "Margin: a trading session on the Even G2 lens. One position, P&L since the session started, the distance to your stop, and a voice command you confirm with one tap (Binance spot testnet orders, Hyperliquid read-only).",
   "scripts": {
     "dev": "vite",
     "server": "tsx watch server/dev.ts",
@@ -13,7 +13,7 @@
     "simulate": "evenhub-simulator http://localhost:5192 --automation-port 9392 --no-aid",
     "verify:sim": "node scripts/verify-sim.mjs",
     "check:setup": "tsx server/check-setup.ts",
-    "pack": "npm run build && evenhub pack app.json dist -o risk.ehpk",
+    "pack": "npm run build && evenhub pack app.json dist -o margin.ehpk",
     "vercel:build": "node ../../packages/server/scripts/vercel-build.mjs",
     "vercel:check": "node ../../packages/server/scripts/vercel-check.mjs",
     "smoke:binance": "tsx scripts/smoke-binance.ts",

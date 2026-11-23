@@ -1,5 +1,5 @@
 // The phone page (the Even app shows the WebView's DOM on the phone): what is connected, the
-// alert threshold, the size cap, the Hyperliquid address, and what Risk did recently.
+// alert threshold, the size cap, the Hyperliquid address, and what Margin did recently.
 // Text goes in with textContent only, never as HTML.
 import type { AccessView } from '@headsup/server/access'
 import { APP_NAME } from '../shared/brand'

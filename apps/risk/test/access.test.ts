@@ -51,7 +51,7 @@ describe('access code (Margin)', () => {
   it('reports the access state in /api/health and fails closed on Vercel without a code', async () => {
     const ok = await setup({ ...KEYS, ACCESS_CODE, VERCEL: '1' })
     const health = await (await ok.app.request('/api/health')).text()
-    expect(JSON.parse(health)).toMatchObject({ ok: true, app: 'risk', access: { required: true, ready: true, problem: null } })
+    expect(JSON.parse(health)).toMatchObject({ ok: true, app: 'margin', access: { required: true, ready: true, problem: null } })
     expect(health).not.toContain(ACCESS_CODE)
     const locked = await setup({ ...KEYS, VERCEL: '1', ACCESS_CODE: 'too-short' })
     expect(await (await locked.app.request('/api/health')).json()).toMatchObject({ access: { ready: false, problem: 'ACCESS_CODE is shorter than 12 characters' } })

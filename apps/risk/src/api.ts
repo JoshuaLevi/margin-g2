@@ -8,7 +8,7 @@ import { API_URL } from './config'
 
 export { ApiError, type Api } from '@headsup/core/app/api'
 
-/** A server with a fresh store no longer knows this device: Risk registers again, once. */
+/** A server with a fresh store no longer knows this device: Margin registers again, once. */
 // Dev pages only (the Vite server): the simulator forgets host storage on every launch.
 const DEV_BACKUP = import.meta.env.DEV ? browserStore() : null
 

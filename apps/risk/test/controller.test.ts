@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { MicPort } from '@headsup/core/glasses/mic'
 import type { Api } from '../src/api'
-import { createRiskApp } from '../src/controller'
+import { createMarginApp } from '../src/controller'
 import type { Interpretation } from '../shared/types'
 import { planView, position, response, T0 } from './lens-helpers'
 
@@ -38,7 +38,7 @@ function harness(options: { demo: boolean; interpretation?: Interpretation; micO
     },
   }
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-  const app = createRiskApp({
+  const app = createMarginApp({
     log,
     mic,
     images: { register: vi.fn(), has: () => false },

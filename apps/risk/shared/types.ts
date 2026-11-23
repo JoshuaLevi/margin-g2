@@ -71,7 +71,7 @@ export type Corner = 'pnl' | 'risk'
 export interface Settings {
   /** Alert when the risk line is this close, in percent of the price. */
   readonly thresholdPct: number
-  /** Largest order Risk will place, in quote currency (USDT). */
+  /** Largest order Margin will place, in quote currency (USDT). */
   readonly capUsd: number
   /** Hyperliquid address set on the phone page; null falls back to HYPERLIQUID_ADDRESS. */
   readonly hlAddress: string | null

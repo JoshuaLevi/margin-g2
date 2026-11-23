@@ -1,4 +1,4 @@
-// Risk backend: one Hono app, run locally by server/dev.ts and on Vercel by server/vercel-entry.ts.
+// Margin backend: one Hono app, run locally by server/dev.ts and on Vercel by server/vercel-entry.ts.
 // Keys stay here. The glasses ask for positions, send a command (voice, text or a menu
 // action), get a confirm card back, and only a Yes on the lens executes the stored plan.
 import { Hono, type Context } from 'hono'
@@ -94,7 +94,7 @@ export function createApp(deps: ServerDeps) {
   const isDemo = (c: Context): boolean => c.req.query('demo') === '1'
   const app = new Hono<{ Variables: Vars }>()
   app.use('*', glassesCors(extraOrigins))
-  app.get('/api/health', (c) => c.json({ ok: true, app: 'risk', name: APP_NAME, access: gate.health() }))
+  app.get('/api/health', (c) => c.json({ ok: true, app: 'margin', name: APP_NAME, access: gate.health() }))
   app.post('/api/devices', limitNewDevices(store, now), async (c) => c.json(await pairing.register(now())))
   app.use('/api/me/*', requireDevice(pairing))
   // Keys and user data need an admitted device. DEMO (?demo=1) also runs without one, on the
@@ -340,7 +340,7 @@ export function createApp(deps: ServerDeps) {
 
   app.notFound((c) => jsonError(c, 404, 'not found'))
   app.onError((error, c) => {
-    console.error('[risk] server error', error instanceof Error ? error.message : String(error))
+    console.error('[margin] server error', error instanceof Error ? error.message : String(error))
     return jsonError(c, 500, 'server error')
   })
   return app

@@ -39,12 +39,12 @@ export const TEXT_PRIORITY = ['hero', 'meter', 'price', 'detail', 'corner', 'cho
 
 const message = (error: unknown): string => (error instanceof ApiError || error instanceof Error ? error.message : String(error))
 
-export interface RiskApp extends GlassesApp {
+export interface MarginApp extends GlassesApp {
   onTick(now: number): void
   state(): machine.State
 }
 
-export async function createRiskApp(deps: ControllerDeps): Promise<RiskApp> {
+export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> {
   const { log, demo } = deps
   let state = machine.initialState(demo, deps.now())
   let api: Api | null = null

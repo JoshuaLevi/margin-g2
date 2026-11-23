@@ -1,0 +1,130 @@
+{
+  "what": "Ten spoken commands in a row through the deployed Margin server (Vercel, Paris cdg1), glasses app in the Even Hub simulator, Binance spot testnet ETHUSDT, size cap 10,000 USDT. Speech: macOS text-to-speech routed into the simulator audio input; transcription on the server.",
+  "commands": [
+    {
+      "n": 1,
+      "said": "close half",
+      "heard": "close half",
+      "tapped": "Yes",
+      "outcome": "FILLED, stop 1630 kept on 0.0704 ETH",
+      "voiceToCardMs": 2462,
+      "yesToResultMs": 2048,
+      "orders": [
+        11917670,
+        11917671
+      ]
+    },
+    {
+      "n": 2,
+      "said": "close 25 percent",
+      "heard": "close 25%",
+      "tapped": "No",
+      "outcome": "declined, nothing sent",
+      "voiceToCardMs": 2266
+    },
+    {
+      "n": 3,
+      "said": "stop at 1640",
+      "heard": "Stop at 1,640.",
+      "tapped": "Yes",
+      "outcome": "stop SET",
+      "voiceToCardMs": 2544,
+      "yesToResultMs": 1600,
+      "orders": [
+        11917780
+      ]
+    },
+    {
+      "n": 4,
+      "said": "close 25 percent",
+      "heard": "close 25%",
+      "tapped": "Yes",
+      "outcome": "FILLED, stop 1640 kept on 0.0528 ETH",
+      "voiceToCardMs": 2854,
+      "yesToResultMs": 1680,
+      "orders": [
+        11917810,
+        11917811
+      ]
+    },
+    {
+      "n": 5,
+      "said": "close half",
+      "heard": "close half",
+      "tapped": "No",
+      "outcome": "declined, nothing sent",
+      "voiceToCardMs": 2652
+    },
+    {
+      "n": 6,
+      "said": "stop at 1620",
+      "heard": "stop at 1620",
+      "tapped": "No",
+      "outcome": "declined, nothing sent",
+      "voiceToCardMs": 3029
+    },
+    {
+      "n": 7,
+      "said": "close 25 percent",
+      "heard": "close 25%",
+      "tapped": "Yes",
+      "outcome": "FILLED, stop 1640 kept on 0.0396 ETH",
+      "voiceToCardMs": 2394,
+      "yesToResultMs": 1805,
+      "orders": [
+        11917981,
+        11917982
+      ]
+    },
+    {
+      "n": 8,
+      "said": "close half",
+      "heard": "close half",
+      "tapped": "No",
+      "outcome": "declined, nothing sent",
+      "voiceToCardMs": 2276
+    },
+    {
+      "n": 9,
+      "said": "stop at 1640",
+      "heard": "Stop at 1640.",
+      "tapped": "Yes",
+      "outcome": "stop SET",
+      "voiceToCardMs": 2097,
+      "yesToResultMs": 1499,
+      "orders": [
+        11918092
+      ]
+    },
+    {
+      "n": 10,
+      "said": "stop at 1630",
+      "heard": "Stop at 1630.",
+      "tapped": "No",
+      "outcome": "declined, nothing sent",
+      "voiceToCardMs": 2990
+    }
+  ],
+  "measured": {
+    "method": "Times on the lens clock (its console markers); percentiles by nearest rank.",
+    "voiceToCard": {
+      "from": "the lens sends the audio",
+      "to": "the card is on the lens",
+      "n": 10,
+      "p50Ms": 2462,
+      "p95Ms": 3029
+    },
+    "yesToFilled": {
+      "from": "Yes is taken on the lens",
+      "to": "FILLED is on the lens",
+      "n": 3,
+      "p50Ms": 1805,
+      "p95Ms": 2048
+    },
+    "yesToStopSet": {
+      "n": 2,
+      "p50Ms": 1499,
+      "p95Ms": 1600
+    }
+  }
+}

@@ -11,7 +11,7 @@ import { startPhonePage } from './phone'
 const demo = isDemo()
 document.title = demo ? `${APP_NAME} DEMO` : APP_NAME
 
-/** ?demo=1&preview=phone: the phone page alone in any browser (no glasses, no bridge), against the running server; as in Edge. */
+/** ?demo=1&preview=phone: the phone page alone in any browser (no glasses, no bridge), against the running server. */
 function previewPhone(root: HTMLElement): void {
   const store = memoryStore()
   let pending: Promise<Api> | null = null

@@ -22,7 +22,7 @@ export const ALERT_BORDER = { width: 3, color: 15, radius: 6 } as const
 export const FRAME = { x: 24, y: 72, size: 144 } as const
 /** Next's quiet corner: top right, wide enough for a short label ("PnL +3,139", "LIQ 4.2%"). */
 export const CORNER = { x: 400, width: 176 } as const
-/** Distances past 50 % are noise on the lens ("6842%"); they read as far. Edge uses the same rule. */
+/** Distances past 50 % are noise on the lens ("6842%"); they read as far. */
 export const FAR = 0.5
 /** Frames of the "Filled" ring, one every 160 ms. */
 export const FRAME_MS = 160

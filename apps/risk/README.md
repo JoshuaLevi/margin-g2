@@ -4,7 +4,7 @@ A trading session on the Even G2 lens. You see one position: its P&L since the s
 
 Built for the Heads Up hackathon (Even Realities x TVM Ventures x Daos Hub), Track **3 Exchanges & Stocks** (Binance). Even's own brief for this moment: "Follow PnL, positions and price alerts during a trading session; confirm quick actions."
 
-Code folder: `apps/risk`. Privacy and safety in full: [`/privacy`](server/privacy.ts), served by the Margin server.
+Code folder: `apps/risk`. Privacy and safety in full: [`/privacy`](server/privacy.ts), served by the Margin server; its home page [`/`](server/home.ts) says what Margin is, with the Try-it steps.
 
 ## Verified on the Binance spot testnet
 

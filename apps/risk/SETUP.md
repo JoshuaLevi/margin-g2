@@ -99,6 +99,7 @@ Optional variables:
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | none | Store for deploys. Without them the store is a local file (`.data/kv.json`) |
 | `SUPABASE_KV_TABLE` | `kv` | The store's table; Margin uses `kv_risk` |
 | `ALLOWED_ORIGINS` | none | Extra browser origins for CORS |
+| `MARGIN_README_URL` | none | An https link to the README; the home page at `/` links it |
 
 ## 4. Deploy to Vercel
 

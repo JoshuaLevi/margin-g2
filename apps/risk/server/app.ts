@@ -20,6 +20,7 @@ import { createHyperliquidVenue, isAddress } from './hyperliquid'
 import { createMarginAi } from './ai'
 import { interpret } from './interpret'
 import { claimFromEnv, type ClaimPlan } from './plan-claim'
+import { homeHtml } from './home'
 import { privacyHtml } from './privacy'
 import { planFor, recheck, type StoredPlan } from './planner'
 import { sessionPnl, loadSession, saveSession, startSession } from './session'
@@ -121,6 +122,13 @@ export function createApp(deps: ServerDeps) {
     c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
     c.header('X-Content-Type-Options', 'nosniff')
     return c.html(privacy)
+  })
+  // What Margin is, for anyone who opens the server's address. Only "/": other paths stay JSON 404.
+  const home = homeHtml({ readmeUrl: env.MARGIN_README_URL })
+  app.get('/', (c) => {
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+    c.header('X-Content-Type-Options', 'nosniff')
+    return c.html(home)
   })
   app.use('/api/me/*', requireDevice(pairing))
   // Keys and user data need an admitted device. DEMO (?demo=1) also runs without one, on the

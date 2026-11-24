@@ -25,6 +25,8 @@ Ten spoken commands in a row. The server heard all ten as said; five got a Yes, 
 | 9 | "stop at 1640" | Yes | stop 1,640 on 0.0396 ETH (NEW after the ten; the attack run below replaced it with an identical stop, #12013151) | #11918092 |
 | 10 | "stop at 1630" | No | nothing sent | - |
 
+After the ten, with Binance's order id on the lens (the images below): Close half from the menu, order #12046658, sold 0.0198 ETH at 1,687.42 (FILLED) and #12046659 set the stop at 1,640 again on the rest; "stop at 1640" by voice set #12048282 (NEW), which replaced #12046659 and is the open stop now.
+
 | Measured, on the lens clock | p50 | p95 | n |
 | --- | --- | --- | --- |
 | Voice to card: from the lens sending the audio to the card on the lens | 2.46 s | 3.03 s | 10 |
@@ -57,19 +59,19 @@ Percentiles by nearest rank, so with n = 3 the p95 is the slowest of the three. 
 
 The run places one order on purpose: a stop at 1,640 identical to the one it replaced (#12013151), so that sending the same card a second time can be shown to get a 404 with the account's order count unchanged. The 11 orders in a minute are DEMO plans, so they add no testnet orders. The mainnet case runs the testnet guard (the same code the server runs) inside the script, and reads the Binance host the deployed server reports. The access code comes from `.env` and is never printed or written; afterwards the device's data was deleted with Forget my data. Log: [`docs/measured/attack-run.json`](docs/measured/attack-run.json), written by `npm run attack:deployed` ([`scripts/attack-deployed.ts`](scripts/attack-deployed.ts)).
 
-| Session | Listening | Stop card | Set |
+| Session | Menu (tap, then hold) | Close-half card | Filled |
 | --- | --- | --- | --- |
-| ![Session: ETH LONG 0.1875 spot TESTNET, P&L this session, entry 1,725, the stop meter at 4.2 %, stop 1,650, and the last 20 five-minute candles with the entry line and the stop arrow](docs/screens/live-01-session.png) | ![Listening after a tap, with the destination on top](docs/screens/live-02-listen.png) | ![Card: Stop at 1,630 for 0.1875 ETH on TESTNET, 5.0% below, replaces your stop at 1,650](docs/screens/live-03-confirm-stop.png) | ![Set: stop at 1,630 on 0.1875 ETH, Binance spot TESTNET](docs/screens/live-04-stop-set.png) |
+| ![Session: ETH LONG 0.0396 spot TESTNET, P&L this session, entry 1,725, the stop meter at 2.8 %, Stop 1,640, -1.85 USDT if hit, mark 1,687, and the last 20 five-minute candles with the stop arrow](docs/screens/live-01-session.png) | ![The menu after tap, then hold: Speak a command, Close half (selected), Close all, Next position, Quiet: PnL or stop](docs/screens/live-02-menu.png) | ![Card: Close 0.0198 ETH long on TESTNET, market sell, reduce-only, about 33.40 USDT, 0.0198 ETH left, stop 1,640 covers it](docs/screens/live-03-confirm-close-half.png) | ![Filled · order 12046658 · FILLED: sold 0.0198 ETH at 1,687, about 33.41 USDT, stop 1,640 kept on 0.0198 ETH, a tick on the chart at the fill](docs/screens/live-04-filled.png) |
 
-| Session with the stop | Close-half card | Filled | Session after |
+| Session after | Listening | Stop card | Set |
 | --- | --- | --- | --- |
-| ![Session: ETH LONG 0.1875, stop 1,630, -16 USDT if hit, mark 1,715](docs/screens/live-05-session-with-stop.png) | ![Card: Close 0.0703 ETH long on TESTNET, market sell, about 121 USDT, 0.0704 ETH left, stop 1,630 covers it](docs/screens/live-06-confirm-close-half.png) | ![Filled: sold 0.0703 ETH at 1,719, stop 1,630 kept on 0.0704 ETH, a tick on the chart at the fill](docs/screens/live-07-filled.png) | ![Session after: ETH LONG 0.0704, stop 1,630, -6.27 USDT if hit](docs/screens/live-08-session-after.png) |
+| ![Session after: ETH LONG 0.0198, Stop 1,640, -0.94 USDT if hit, mark 1,687](docs/screens/live-05-session-after.png) | ![Listening, with the destination on top and "audio not kept" after the examples](docs/screens/live-06-listen.png) | ![Card: Stop at 1,640 for 0.0198 ETH on TESTNET, 2.9% below, replaces your stop at 1,640](docs/screens/live-07-confirm-stop.png) | ![Set · order 12048282 · NEW: stop at 1,640, 0.0198 ETH, Binance spot TESTNET](docs/screens/live-08-stop-set.png) |
 
 | Quiet | Alert |
 | --- | --- |
 | ![Quiet page: one small P&L value in the corner](docs/screens/live-09-quiet.png) | ![Alert: STOP 4.9% AWAY in a frame, the session P&L under it, the candles, tap to close half](docs/screens/live-10-alert.png) |
 
-Real captures from the deployed server, not DEMO. The first row is "stop at 1630" with a Yes (order #11916912), just before the ten. Between the rows "close 25 percent" sold 0.0468 ETH (#11917297), so the close-half card starts from 0.1407 ETH: that is command 1 above. For the alert shot the threshold was raised to 6 % (the stop sat 4.9 % away; the default is 2 %) and put back after. The quiet page has no chart; that shot is from an earlier live run.
+Real captures from the deployed server, not DEMO, taken after the ten with the lens showing Binance's own order ids. First Close half from the menu, without voice: order #12046658 sold 0.0198 ETH at 1,687.42 and #12046659 set the stop at 1,640 again on the 0.0198 left. Then "stop at 1640" by voice, heard as "Stop at 1,640.": #12048282 replaced #12046659 with the same stop. The alert and the quiet page are from the earlier live runs; for the alert shot the threshold was raised to 6 % (the stop sat 4.9 % away; the default is 2 %) and put back after, and the quiet page has no chart.
 
 ## The moment
 
@@ -77,11 +79,11 @@ You are in a trading session with one position open. Your phone is in your pocke
 
 The quoted lens texts below are from the live run above.
 
-1. **Glance.** The lens shows the position large: P&L since this session started, your entry from your own fills (or "entry unknown" when your fills do not explain the holding), a meter of the distance to your stop, and what that stop would cost from here (`Stop 1,630 · -16 USDT if hit`). Beside it, the last 20 closed five-minute candles with your stop as a bright dashed line (an arrow on the edge when it is too far away to draw without flattening the candles) and your entry as a dim one when it fits. After 15 seconds without input only one small corner value stays.
+1. **Glance.** The lens shows the position large: P&L since this session started, your entry from your own fills (or "entry unknown" when your fills do not explain the holding), a meter of the distance to your stop, and what that stop would cost from here (`Stop 1,640 · -1.85 USDT if hit`). Beside it, the last 20 closed five-minute candles with your stop as a bright dashed line (an arrow on the edge when it is too far away to draw without flattening the candles) and your entry as a dim one when it fits. After 15 seconds without input only one small corner value stays.
 2. **Alert.** When the price comes within your alert threshold of your stop (2 % by default, set on the phone page), the lens turns into one number, `STOP 4.9% AWAY` in a frame (with the threshold at 6 %), and one action under a tap: close half.
 3. **Say it.** Tap and say "close half", "close all", "close 25 percent", "stop at 1660" or "take profit at 1850". The server transcribes it and a rule parser reads it; anything unclear asks again.
-4. **Confirm.** A card says where the order goes and what happens, Trust Wallet style: `-> Binance spot TESTNET · cap 10,000 USDT`, `Close 0.0703 ETH long on TESTNET?`, `0.0704 ETH left · stop 1,630 covers it`, `> Yes   No`.
-5. **Done.** Yes sends a reduce-only order and the lens shows `Filled`, `Sold 0.0703 ETH at 1,719`, and `Stop 1,630 kept on 0.0704 ETH`. The title also names Binance's own order id and status, the same as the `allOrders` row (`Filled · order 11917670 · FILLED`, `Set · order 11918092 · NEW`), so a write from the lens can be checked without trusting Margin. A long id is shortened to fit, the status never.
+4. **Confirm.** A card says where the order goes and what happens, Trust Wallet style: `-> Binance spot TESTNET · cap 10,000 USDT`, `Close 0.0198 ETH long on TESTNET?`, `0.0198 ETH left · stop 1,640 covers it`, `> Yes   No`.
+5. **Done.** Yes sends a reduce-only order and the lens shows `Filled · order 12046658 · FILLED`, `Sold 0.0198 ETH`, `at 1,687 · ~33.41 USDT` and `Stop 1,640 kept on 0.0198 ETH`. The title is Binance's own order id and status, the same as the `allOrders` row (`Set · order 12048282 · NEW` for a stop), so a write from the lens can be checked without trusting Margin. A long id is shortened to fit, the status never.
 
 Swipe moves between the pairs you hold. The menu (tap, then hold) has Close half and Close all without voice.
 

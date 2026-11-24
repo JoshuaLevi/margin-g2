@@ -25,7 +25,7 @@ Ten spoken commands in a row. The server heard all ten as said; five got a Yes, 
 | 9 | "stop at 1640" | Yes | stop 1,640 on 0.0396 ETH (NEW after the ten; the attack run below replaced it with an identical stop, #12013151) | #11918092 |
 | 10 | "stop at 1630" | No | nothing sent | - |
 
-After the ten, with Binance's order id on the lens (the images below): Close half from the menu, order #12046658, sold 0.0198 ETH at 1,687.42 (FILLED) and #12046659 set the stop at 1,640 again on the rest; "stop at 1640" by voice set #12048282 (NEW), which replaced #12046659 and is the open stop now.
+After the ten, with Binance's order id on the lens: Close half from the menu, without voice, sold 0.0198 ETH at 1,687.42 (#12046658, FILLED) and set the stop at 1,640 again (#12046659), and "stop at 1640" by voice set #12048282 (the images below). Then by voice for the film: "close half" sold 0.0099 ETH at 1,703.51 (#12051079, FILLED; #12051080 put the stop back), and "stop at 1660" set #12051120 (NEW), the open stop now. Each Filled and Set page named the same id and status as these `allOrders` rows: [`docs/testnet-run/orders-on-the-lens.json`](docs/testnet-run/orders-on-the-lens.json).
 
 | Measured, on the lens clock | p50 | p95 | n |
 | --- | --- | --- | --- |

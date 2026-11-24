@@ -1,0 +1,81 @@
+{
+  "what": "The orders behind the captures with Binance's order id on the lens, as the signed allOrders call returned them (no keys, client ids or times). lensTitle is what the Filled or Set page showed; it names the same id. A CANCELED stop was lifted by the next close or replaced by the next stop.",
+  "orders": [
+    {
+      "order": 12046658,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0198,
+      "filled": 0.0198,
+      "averagePrice": 1687.42,
+      "stopPrice": null,
+      "status": "FILLED",
+      "command": "Close half from the menu (no voice)",
+      "does": "sells half",
+      "lensTitle": "Filled · order 12046658 · FILLED"
+    },
+    {
+      "order": 12046659,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0198,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1640,
+      "status": "CANCELED",
+      "command": "Close half from the menu (no voice)",
+      "does": "puts the stop back on the rest"
+    },
+    {
+      "order": 12048282,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0198,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1640,
+      "status": "CANCELED",
+      "command": "\"stop at 1640\" by voice",
+      "does": "replaces the stop",
+      "lensTitle": "Set · order 12048282 · NEW"
+    },
+    {
+      "order": 12051079,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0099,
+      "filled": 0.0099,
+      "averagePrice": 1703.51,
+      "stopPrice": null,
+      "status": "FILLED",
+      "command": "\"close half\" by voice",
+      "does": "sells half",
+      "lensTitle": "Filled · order 12051079 · FILLED"
+    },
+    {
+      "order": 12051080,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0099,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1640,
+      "status": "CANCELED",
+      "command": "\"close half\" by voice",
+      "does": "puts the stop back on the rest"
+    },
+    {
+      "order": 12051120,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0099,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1660,
+      "status": "NEW",
+      "command": "\"stop at 1660\" by voice",
+      "does": "replaces the stop",
+      "lensTitle": "Set · order 12051120 · NEW"
+    }
+  ]
+}

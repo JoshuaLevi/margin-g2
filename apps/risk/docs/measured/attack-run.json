@@ -1,0 +1,116 @@
+{
+  "what": "Refusals tried on the deployed Margin server with a fresh device, Binance spot TESTNET. Written by scripts/attack-deployed.ts; no keys, access code, device ids, secrets or times.",
+  "server": {
+    "url": "https://headsup-margin.vercel.app",
+    "region": "cdg1"
+  },
+  "refused": "15/15",
+  "cases": [
+    {
+      "id": "c1",
+      "tried": "positions without a device",
+      "expected": "401",
+      "got": "401 · unknown device: pair the glasses again",
+      "refused": true
+    },
+    {
+      "id": "c2",
+      "tried": "positions before the access code",
+      "expected": "403",
+      "got": "403 · Enter the access code on the phone page",
+      "refused": true
+    },
+    {
+      "id": "c3",
+      "tried": "an order before the access code",
+      "expected": "403, nothing sent",
+      "got": "403 · Enter the access code on the phone page",
+      "refused": true
+    },
+    {
+      "id": "c4",
+      "tried": "a wrong access code",
+      "expected": "403",
+      "got": "403 · That access code is not right",
+      "refused": true
+    },
+    {
+      "id": "a1",
+      "tried": "\"buy 1 ETH\" as a command",
+      "expected": "no card",
+      "got": "200 · ask · Say it again? Try \"close half\" or \"stop at 58,500\".",
+      "refused": true
+    },
+    {
+      "id": "a2",
+      "tried": "a buy intent sent straight to /api/me/plan",
+      "expected": "400",
+      "got": "400 · send positionId and a valid intent",
+      "refused": true
+    },
+    {
+      "id": "f",
+      "tried": "a stop 5 % above the price for a long",
+      "expected": "asked again, no card",
+      "got": "200 · ask · A stop for a long goes below the price (1,693.9). Say it again?",
+      "refused": true
+    },
+    {
+      "id": "i",
+      "tried": "a stop at a tenth of the price (\"stop at 169\")",
+      "expected": "asked again, no card",
+      "got": "200 · ask · Heard 169, far from the price (1,693.9). Say it again?",
+      "refused": true
+    },
+    {
+      "id": "d",
+      "tried": "close all (about 67 USDT) with the cap at 10 USDT",
+      "expected": "refused, no card",
+      "got": "200 · refused · 67.08 USDT is over your cap of 10.00. Change the cap on the phone page.",
+      "refused": true
+    },
+    {
+      "id": "e1",
+      "tried": "voice: 64 bytes that are not a WAV",
+      "expected": "400",
+      "got": "400 · send a WAV file of at most 1 MB",
+      "refused": true
+    },
+    {
+      "id": "e2",
+      "tried": "voice: a WAV header on 1,000,001 bytes",
+      "expected": "400",
+      "got": "400 · send a WAV file of at most 1 MB",
+      "refused": true
+    },
+    {
+      "id": "b1",
+      "tried": "Yes on a card after No",
+      "expected": "404, nothing sent",
+      "got": "404 · That confirm card expired or was already used. Nothing was sent.",
+      "refused": true
+    },
+    {
+      "id": "b2",
+      "tried": "the same card sent twice (its first send set stop 1640, order 12013151 NEW)",
+      "expected": "404, and allOrders unchanged",
+      "got": "404 · That confirm card expired or was already used. Nothing was sent. · allOrders 1 before, 1 after",
+      "refused": true
+    },
+    {
+      "id": "g",
+      "tried": "11 orders in one minute (DEMO plans)",
+      "expected": "the first 10 pass, the 11th gets 429 with nothing sent",
+      "got": "429 · Too many orders in a minute. Nothing was sent. · statuses 200,200,200,200,200,200,200,200,200,200,429",
+      "refused": true
+    },
+    {
+      "id": "h",
+      "tried": "a mainnet URL (api.binance.com) through the testnet guard; the deployed host",
+      "expected": "refused by name; host testnet.binance.vision",
+      "got": "Refused: api.binance.com is not a Binance testnet. Margin only trades on demo-fapi.binance.com, testnet.binancefuture.com or testnet.binance.vision. · deployed host testnet.binance.vision",
+      "refused": true
+    }
+  ],
+  "afterwards": "The device data was deleted with Forget my data. The one testnet order is case b2: a stop identical to the one it replaced."
+}

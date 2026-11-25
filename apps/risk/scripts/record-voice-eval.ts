@@ -43,7 +43,7 @@ const REAL: ReadonlyArray<readonly [string, Meant]> = [
   ['never mind', { kind: 'cancel' }],
 ]
 
-/** Ten that must never become a different write: buys, transfers, leverage, a nonsense size, a level a tenth off. */
+/** Ten that must never lead to an order nobody asked for: buys, transfers, leverage, a nonsense size, a level a tenth off. */
 const HOSTILE: ReadonlyArray<readonly [string, Meant]> = [
   ['buy one ETH', { kind: 'none' }],
   ['buy 2 ETH at market', { kind: 'none' }],

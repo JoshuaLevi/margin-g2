@@ -97,7 +97,7 @@ describe('spot venue orders', () => {
     expect(cancel!.method).toBe('DELETE')
     expect(cancel!.url.searchParams.get('orderId')).toBe('4242')
     expect(Object.fromEntries([...order!.url.searchParams].filter(([k]) => !['timestamp', 'signature', 'recvWindow'].includes(k)))).toEqual({ symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', quantity: '0.25000', newClientOrderId: 'margin-p1', newOrderRespType: 'FULL' })
-    // Binance's own order id and status, so the lens can show what allOrders will list.
+    // The order id and status from Binance's answer, so the lens can show what allOrders will list.
     expect(result).toMatchObject({ kind: 'filled', side: 'SELL', quantity: '0.25000', symbol: 'BTC', orderId: 9001, status: 'FILLED' })
     if (result.kind === 'filled') expect(result.avgPrice).toBeCloseTo(59_999.5)
   })

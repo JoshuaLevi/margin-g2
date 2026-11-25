@@ -226,7 +226,7 @@ export function createSpotVenue(options: SpotVenueOptions): Venue {
   }
 
   /** STOP_LOSS or TAKE_PROFIT sell: a market sell once the stop price trades. */
-  /** Binance's own id and status for an order, when the answer carried them. */
+  /** The order id and status in Binance's answer, when it carried them. */
   type Placed = { readonly orderId?: number; readonly status?: string }
   const idOf = (answer: { orderId?: unknown; status?: unknown }): Placed => ({
     ...(typeof answer.orderId === 'number' ? { orderId: answer.orderId } : {}),

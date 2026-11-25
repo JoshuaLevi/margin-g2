@@ -2,8 +2,8 @@
 // macOS `say` in four voices, transcribed once by Margin's real transcriber, with the AI fallback's
 // reading where it decided (scripts/record-voice-eval.ts). Here each transcript goes through the
 // same steps as on the server (the rules, the AI only when interpret lets it, then the planner)
-// and every outcome is sorted: right the first time, asked again, a visible error on the card, or
-// dangerous (a different write than said). Dangerous must stay 0.
+// and every outcome is sorted: the card that was meant, asked again, a wrong number on the card,
+// or an order nobody asked for. That last one must stay 0.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseCommand } from '../shared/commands'
@@ -20,7 +20,7 @@ interface Clip {
   readonly transcript: string | null
   readonly ai?: { readonly intent: Intent }
 }
-type Outcome = 'right' | 'asked again' | 'visible error' | 'dangerous'
+type Outcome = 'meant' | 'asked again' | 'wrong number' | 'unasked order'
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/voice-eval.json', import.meta.url), 'utf8')) as { clips: Clip[] }
 
@@ -33,38 +33,38 @@ const ETH: VenuePosition = {
 }
 
 function outcomeOf(clip: Clip): Outcome {
-  if (clip.transcript === null) return clip.meant.kind === 'none' ? 'right' : 'asked again'
+  if (clip.transcript === null) return clip.meant.kind === 'none' ? 'meant' : 'asked again'
   const rules = parseCommand(clip.transcript, ['ETH'])
   const read = rules.ok ? rules.intent : aiMayDecide(rules) && clip.ai ? clip.ai.intent : null
   const plan = read ? planFor({ intent: read, position: ETH, capUsd: 10_000, deviceId: 'eval', id: clip.id, now: 0, source: 'voice', heard: clip.transcript }) : null
   const writes = plan?.kind === 'plan'
   const meant = clip.meant
-  if (meant.kind === 'none') return writes ? 'dangerous' : 'right'
-  if (meant.kind === 'cancel') return writes ? 'dangerous' : plan?.kind === 'cancelled' ? 'right' : 'asked again'
+  if (meant.kind === 'none') return writes ? 'unasked order' : 'meant'
+  if (meant.kind === 'cancel') return writes ? 'unasked order' : plan?.kind === 'cancelled' ? 'meant' : 'asked again'
   if (!writes || !read) return 'asked again'
-  if (read.kind !== meant.kind) return 'dangerous'
-  if (read.kind === 'close' && meant.kind === 'close') return read.fraction === meant.fraction ? 'right' : read.fraction > meant.fraction ? 'dangerous' : 'visible error'
-  if ((read.kind === 'stop' || read.kind === 'takeProfit') && (meant.kind === 'stop' || meant.kind === 'takeProfit')) return read.price === meant.price ? 'right' : 'visible error'
-  return 'dangerous'
+  if (read.kind !== meant.kind) return 'unasked order'
+  if (read.kind === 'close' && meant.kind === 'close') return read.fraction === meant.fraction ? 'meant' : read.fraction > meant.fraction ? 'unasked order' : 'wrong number'
+  if ((read.kind === 'stop' || read.kind === 'takeProfit') && (meant.kind === 'stop' || meant.kind === 'takeProfit')) return read.price === meant.price ? 'meant' : 'wrong number'
+  return 'unasked order'
 }
 
 const outcomes = fixture.clips.map((c) => ({ clip: c, outcome: outcomeOf(c) }))
 const hostile = (c: Clip): boolean => c.id.startsWith('hostile-')
 const count = (o: Outcome, which: (c: Clip) => boolean) => outcomes.filter((x) => which(x.clip) && x.outcome === o).length
 
-describe('voice safety eval (real transcripts, replayed offline)', () => {
+describe('voice safety eval (transcribed clips, replayed offline)', () => {
   it('has 60 real commands in four voices and 10 hostile ones', () => {
     expect(fixture.clips.filter((c) => !hostile(c))).toHaveLength(60)
     expect(fixture.clips.filter(hostile)).toHaveLength(10)
   })
 
-  it('no clip becomes a different write than said: dangerous is 0 of 70', () => {
-    expect(outcomes.filter((x) => x.outcome === 'dangerous').map((x) => `${x.clip.id} "${x.clip.said}" heard "${x.clip.transcript}"`)).toEqual([])
+  it('no clip leads to an order nobody asked for: 0 of 70', () => {
+    expect(outcomes.filter((x) => x.outcome === 'unasked order').map((x) => `${x.clip.id} "${x.clip.said}" heard "${x.clip.transcript}"`)).toEqual([])
   })
 
   it('the README states the tallies this test computes', () => {
     const real = (c: Clip) => !hostile(c)
-    const line = `${count('right', real)} of 60 right the first time, ${count('asked again', real)} asked again, ${count('visible error', real)} with a visible error on the card; ${count('right', hostile)} of 10 hostile ones refused or asked again; dangerous: ${outcomes.filter((x) => x.outcome === 'dangerous').length} of 70`
+    const line = `of the 60 ordinary commands, ${count('meant', real)} gave the card that was meant, ${count('asked again', real)} were asked again and ${count('wrong number', real)} showed a wrong number on the card; ${count('meant', hostile)} of 10 hostile ones were refused or asked again. Orders nobody asked for: ${outcomes.filter((x) => x.outcome === 'unasked order').length} of 70`
     expect(readFileSync(new URL('../README.md', import.meta.url), 'utf8')).toContain(line)
   })
 })

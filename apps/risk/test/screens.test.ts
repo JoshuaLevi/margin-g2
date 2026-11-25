@@ -213,7 +213,7 @@ describe('lens pages', () => {
     }
   })
 
-  it("Filled and Set name Binance's own order id and status; a long id is shortened to fit, never the status", () => {
+  it("Filled and Set show the order id and status from Binance's answer; a long id is shortened to fit, never the status", () => {
     const eth = spotEth({ writable: true, size: 0.1407, sizeText: '0.1407', markPrice: 1_719, stopPrice: 1_630, risk: { kind: 'stop', price: 1_630, distance: 0.052, quantity: 0.1407, amount: 12.5 }, chart: { key: 'candles-binance-ETHUSDT-1', candles: candles(1_719) } })
     const at = (result: ExecResult) => buildScreen({ ...withData([eth]), mode: { kind: 'done', result, startedAt: T0 } }, T0 + 2_000)
     const sold = (orderId: number, status: string): ExecResult => ({ kind: 'filled', side: 'SELL', quantity: '0.0703', symbol: 'ETH', avgPrice: 1_719.13, notional: 120.85, quote: 'USDT', venueLabel: 'Binance spot TESTNET', protection: [{ kind: 'stop', stopPrice: 1_630, quantity: '0.0704', ok: true, orderId: orderId + 1, status: 'NEW' }], orderId, status })

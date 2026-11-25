@@ -19,6 +19,7 @@
     "smoke:binance": "tsx scripts/smoke-binance.ts",
     "smoke:hyperliquid": "tsx scripts/smoke-hyperliquid.ts",
     "smoke:openrouter": "tsx scripts/smoke-openrouter.ts",
+    "proof:orders": "tsx scripts/proof-orders.ts",
     "attack:deployed": "tsx scripts/attack-deployed.ts",
     "record:voice-eval": "tsx scripts/record-voice-eval.ts",
     "simulate:demo": "evenhub-simulator \"http://localhost:5192/?demo=1\" --automation-port 9392 --no-aid"

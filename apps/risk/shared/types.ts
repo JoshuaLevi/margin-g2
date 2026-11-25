@@ -179,6 +179,12 @@ export interface ActionEntry {
 
 export interface SetupStatus {
   readonly binance: { readonly configured: boolean; readonly market: 'futures' | 'spot'; readonly ok: boolean | null; readonly message: string | null; readonly host: string }
+  /** Whose testnet account this device trades: its own key, the server's shared one, or none yet. */
+  readonly account: 'own' | 'shared' | 'none'
+  /** The device's own key, as the phone page may see it: the last four characters only. */
+  readonly ownKey: { readonly hint: string; readonly savedAt: number } | null
+  /** Whether this server can keep own keys (sealed with DATA_ENCRYPTION_KEY). */
+  readonly ownKeys: { readonly ready: boolean; readonly problem: string | null }
   /** null while the Hyperliquid venue is off (ENABLE_HYPERLIQUID, the default). */
   readonly hyperliquid: { readonly address: string | null; readonly from: 'phone' | 'env' | null; readonly ok: boolean | null; readonly message: string | null } | null
   readonly openrouter: { readonly configured: boolean }

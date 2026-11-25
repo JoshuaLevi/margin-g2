@@ -6,6 +6,7 @@ export const REQUIRED_ENV: readonly string[] = ['BINANCE_TESTNET_API_KEY', 'BINA
 /** Optional: defaults are sensible, or the phone page sets them. */
 export const OPTIONAL_ENV: readonly string[] = [
   'ACCESS_CODE',
+  'DATA_ENCRYPTION_KEY',
   'BINANCE_MARKET',
   'BINANCE_FUTURES_HOST',
   'BINANCE_SYMBOLS',

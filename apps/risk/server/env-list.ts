@@ -15,6 +15,7 @@ export const OPTIONAL_ENV: readonly string[] = [
   'SUPABASE_KV_TABLE',
   'ALLOWED_ORIGINS',
   'MARGIN_README_URL',
+  'MARGIN_SUPPORT_URL',
 ]
 
 /**

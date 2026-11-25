@@ -22,6 +22,7 @@ import { interpret } from './interpret'
 import { claimFromEnv, type ClaimPlan } from './plan-claim'
 import { homeHtml } from './home'
 import { privacyHtml } from './privacy'
+import { supportHtml } from './support'
 import { planFor, recheck, type StoredPlan } from './planner'
 import { sessionPnl, loadSession, saveSession, startSession } from './session'
 import { applySettings, capMaxFromEnv, loadSettings, logAction, recentActions, saveSettings } from './settings'
@@ -129,6 +130,13 @@ export function createApp(deps: ServerDeps) {
     c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
     c.header('X-Content-Type-Options', 'nosniff')
     return c.html(home)
+  })
+  // Help for wearers: the public issue tracker (MARGIN_SUPPORT_URL) and the questions that come up.
+  const support = supportHtml({ supportUrl: env.MARGIN_SUPPORT_URL })
+  app.get('/support', (c) => {
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+    c.header('X-Content-Type-Options', 'nosniff')
+    return c.html(support)
   })
   app.use('/api/me/*', requireDevice(pairing))
   // Keys and user data need an admitted device. DEMO (?demo=1) also runs without one, on the

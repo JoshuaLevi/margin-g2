@@ -100,6 +100,7 @@ Optional variables:
 | `SUPABASE_KV_TABLE` | `kv` | The store's table; Margin uses `kv_risk` |
 | `ALLOWED_ORIGINS` | none | Extra browser origins for CORS |
 | `MARGIN_README_URL` | none | An https link to the README; the home page at `/` links it |
+| `MARGIN_SUPPORT_URL` | none | An https link to the public issue tracker; `/support` links it, and until it is set the page says the link follows at launch |
 
 ## 4. Deploy to Vercel
 

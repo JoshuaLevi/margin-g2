@@ -125,7 +125,7 @@ export function createApp(deps: ServerDeps) {
     return c.html(privacy)
   })
   // What Margin is, for anyone who opens the server's address. Only "/": other paths stay JSON 404.
-  const home = homeHtml({ readmeUrl: env.MARGIN_README_URL })
+  const home = homeHtml({ readmeUrl: env.MARGIN_README_URL, supportUrl: env.MARGIN_SUPPORT_URL, videoUrl: env.MARGIN_SETUP_VIDEO_URL })
   app.get('/', (c) => {
     c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
     c.header('X-Content-Type-Options', 'nosniff')

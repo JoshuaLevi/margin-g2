@@ -101,6 +101,7 @@ Optional variables:
 | `ALLOWED_ORIGINS` | none | Extra browser origins for CORS |
 | `MARGIN_README_URL` | none | An https link to the README; the home page at `/` links it |
 | `MARGIN_SUPPORT_URL` | none | An https link to the public issue tracker; `/support` links it, and until it is set the page says the link follows at launch |
+| `MARGIN_SETUP_VIDEO_URL` | none | An https link to the setup video; the home page links it in its video slot |
 
 ## 4. Deploy to Vercel
 

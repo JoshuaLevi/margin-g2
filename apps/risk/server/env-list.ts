@@ -16,6 +16,7 @@ export const OPTIONAL_ENV: readonly string[] = [
   'ALLOWED_ORIGINS',
   'MARGIN_README_URL',
   'MARGIN_SUPPORT_URL',
+  'MARGIN_SETUP_VIDEO_URL',
 ]
 
 /**

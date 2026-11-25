@@ -30,6 +30,7 @@ import { NO_ACCOUNT, ownVenues, type Account } from './accounts'
 import { requireAccessOrKey, type GateVars } from './gate'
 import { keyRoutes } from './key-routes'
 import { createKeyStore, keyName, viewOf, type KeyStore } from './keys'
+import { AI_CALLS_PER_DAY, budgeted, createAiBudget, DAILY_VOICE_LIMIT, DEVICE_AI_CALLS_PER_DAY, limitFromEnv } from './limits'
 
 type Vars = GateVars
 
@@ -126,6 +127,7 @@ export function createApp(deps: ServerDeps) {
   const gate = createAccessGate(store, env, now)
   const keys = deps.keys ?? createKeyStore(store, env, deps.log ?? ((message) => console.warn(`[margin] ${message}`)))
   const own = ownVenues((k) => createBinanceVenue(env, k, http, now))
+  const budget = createAiBudget(store, now, { perDevice: limitFromEnv(env.MARGIN_DEVICE_DAILY_AI_CALLS, DEVICE_AI_CALLS_PER_DAY), perDay: limitFromEnv(env.MARGIN_DAILY_AI_CALLS, AI_CALLS_PER_DAY) })
   const isDemo = (c: Context): boolean => c.req.query('demo') === '1'
   const app = new Hono<{ Variables: Vars }>()
   app.use('*', glassesCors(extraOrigins))
@@ -166,6 +168,9 @@ export function createApp(deps: ServerDeps) {
     const access = c.get('access')
     return binance && (access === 'open' || access === 'admitted') ? { kind: 'shared', ref: 'shared', venue: binance } : NO_ACCOUNT
   }
+
+  /** OpenRouter for this device, inside its daily budget; null when voice is off or for DEMO. */
+  const aiFor = (c: Context<{ Variables: Vars }>): OpenRouter | null => (ai && trusted(c) ? budgeted(ai, () => budget.take(deviceOf(c))) : null)
 
   /** A key saved or removed: start a new session (the account changed) and drop its open cards. */
   async function keyChanged(deviceId: string, previous: BinanceKeys | null, saved: { hint: string } | null): Promise<void> {
@@ -350,7 +355,7 @@ export function createApp(deps: ServerDeps) {
     if (typeof body?.positionId !== 'string' || typeof body.text !== 'string' || body.text.length > 300) return jsonError(c, 400, 'send positionId and text (at most 300 characters)')
     const account = accountOf(c)
     const { positions } = await collect(deviceId, isDemo(c), account)
-    const read = await interpret(body.text, positions.map((p) => p.symbol), trusted(c) ? ai : null)
+    const read = await interpret(body.text, positions.map((p) => p.symbol), aiFor(c))
     return c.json(await toInterpretation(deviceId, isDemo(c), account, body.positionId, read, 'voice', body.text.trim()))
   })
 
@@ -362,13 +367,15 @@ export function createApp(deps: ServerDeps) {
     if (await rateLimited(`rate:cmd:${deviceId}`, COMMANDS_PER_MINUTE)) return jsonError(c, 429, 'Too many commands, wait a moment')
     const wav = new Uint8Array(await c.req.arrayBuffer())
     if (wav.length < 44 || wav.length > MAX_AUDIO_BYTES || String.fromCharCode(...wav.subarray(0, 4)) !== 'RIFF') return jsonError(c, 400, 'send a WAV file of at most 1 MB')
+    // The daily budget, per device and for the server, before anything reaches OpenRouter.
+    if (!(await budget.take(deviceId))) return jsonError(c, 429, DAILY_VOICE_LIMIT)
     const heard = await ai.transcribe(wav, TRANSCRIBE_HINT)
     // Silence never becomes a command: the lens says so and nothing is planned.
     if (!heard.ok) return c.json({ kind: 'ask', heard: null, message: heard.nothingHeard ? `${NOTHING_HEARD}. Tap to try again.` : heard.message } satisfies Interpretation)
     const text = heard.text.trim()
     const account = accountOf(c)
     const { positions } = await collect(deviceId, isDemo(c), account)
-    const read = await interpret(text, positions.map((p) => p.symbol), ai)
+    const read = await interpret(text, positions.map((p) => p.symbol), aiFor(c))
     return c.json(await toInterpretation(deviceId, isDemo(c), account, positionId, read, 'voice', text || null))
   })
 

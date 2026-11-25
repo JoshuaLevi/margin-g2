@@ -94,10 +94,20 @@ async function start(route) {
   return sim
 }
 
-/** Waits for a line after `from` that matches the RegExp; returns the console entry. */
+/**
+ * Waits for a line after `from` that matches the RegExp; returns the console entry. Like the
+ * shared waitForMarker, it nudges the simulator with a no-op long press every 4 s, because WebKit
+ * freezes the page while the Mac screen is locked.
+ */
 async function waitLine(sim, re, timeoutMs, from) {
   const deadline = Date.now() + timeoutMs
+  let nudged = Date.now()
   for (;;) {
+    if (Date.now() - nudged > 4000) {
+      nudged = Date.now()
+      await sim.input('long_press').catch(() => undefined)
+      await sim.input('long_press_release').catch(() => undefined)
+    }
     await sim.poll()
     const hit = sim.seen.slice(from).find((e) => String(e.message).includes('[margin]') && re.test(String(e.message)))
     if (hit) return hit
@@ -188,6 +198,7 @@ async function main() {
   if (!/screen=(session|alert|quiet) /.test(first.message)) throw new Error(`the first page is ${/screen=(\w+)/.exec(first.message)[1]}, not a position: admit this device on the phone page first`)
 
   const runs = []
+  let notices = 0
   for (let i = 0, tries = 0; i < N; tries += 1) {
     if (tries > N * 3) throw new Error('too many stalled attempts; the Mac may be under load')
     const run = await command(sim, route, i)
@@ -197,6 +208,9 @@ async function main() {
     }
     runs.push(run)
     i += 1
+    // DEMO always hears its scripted words: a notice there, or three in a row live, means the server stopped answering.
+    notices = run.page === 'notice' ? notices + 1 : 0
+    if (notices >= (MODE === 'demo' ? 1 : 3)) throw new Error(`the server stopped answering after ${runs.length} commands (${run.heard ?? 'nothing heard'}); nothing written`)
   }
   await sim.poll()
   const problems = sim.problems()

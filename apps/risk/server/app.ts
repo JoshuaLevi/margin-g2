@@ -2,8 +2,8 @@
 // Keys stay here. The glasses ask for positions, send a command (voice, text or a menu
 // action), get a confirm card back, and only a Yes on the lens executes the stored plan.
 import { Hono, type Context } from 'hono'
-import { ACCESS_NEEDED, accessRoutes, createAccessGate, limitNewDevices, requireAccess, type AccessVars } from '@headsup/server/access'
-import { glassesCors, jsonError, requireDevice, type DeviceVars } from '@headsup/server/http'
+import { ACCESS_NEEDED, accessRoutes, createAccessGate, limitNewDevices } from '@headsup/server/access'
+import { glassesCors, jsonError, requireDevice } from '@headsup/server/http'
 import { NOTHING_HEARD, type OpenRouter } from '@headsup/server/openrouter'
 import { createPairing, randomToken } from '@headsup/server/pairing'
 import type { Store } from '@headsup/server/store'
@@ -27,8 +27,18 @@ import { planFor, recheck, type StoredPlan } from './planner'
 import { sessionPnl, loadSession, saveSession, startSession } from './session'
 import { applySettings, capMaxFromEnv, loadSettings, logAction, recentActions, saveSettings } from './settings'
 import { toView, type Venue, type VenuePosition } from './venues'
+import { NO_ACCOUNT, ownVenues, type Account } from './accounts'
+import { requireAccessOrKey, type GateVars } from './gate'
+import { keyRoutes } from './key-routes'
+import { createKeyStore, keyName, viewOf, type KeyStore } from './keys'
+import { AI_CALLS_PER_DAY, budgeted, createAiBudget, DAILY_VOICE_LIMIT, DEVICE_AI_CALLS_PER_DAY, limitFromEnv } from './limits'
 
-type Vars = DeviceVars & AccessVars
+type Vars = GateVars
+
+/** A confirm card's plan, with the account it was made on ('shared', or an own key's fingerprint). */
+type BoundPlan = StoredPlan & { readonly account?: string | null }
+
+export const KEY_CHANGED = 'Your Binance key changed since this card. Nothing was sent.'
 
 export interface ServerDeps {
   readonly store: Store
@@ -41,6 +51,10 @@ export interface ServerDeps {
   readonly newId?: () => string
   /** Takes a plan out of the store atomically. Default: Supabase DELETE ... RETURNING when deployed, a process lock locally. */
   readonly claim?: ClaimPlan
+  /** Wearers' own Binance keys, sealed. Default: from DATA_ENCRYPTION_KEY. */
+  readonly keys?: KeyStore
+  /** Server log lines (never a key or a device id). Default: console.warn. */
+  readonly log?: (message: string) => void
 }
 
 const MAX_AUDIO_BYTES = 1_000_000
@@ -112,10 +126,14 @@ export function createApp(deps: ServerDeps) {
 
   const claim = deps.claim ?? claimFromEnv(env, store)
   const gate = createAccessGate(store, env, now)
+  const keys = deps.keys ?? createKeyStore(store, env, deps.log ?? ((message) => console.warn(`[margin] ${message}`)))
+  const own = ownVenues((k) => createBinanceVenue(env, k, http, now))
+  const budget = createAiBudget(store, now, { perDevice: limitFromEnv(env.MARGIN_DEVICE_DAILY_AI_CALLS, DEVICE_AI_CALLS_PER_DAY), perDay: limitFromEnv(env.MARGIN_DAILY_AI_CALLS, AI_CALLS_PER_DAY) })
   const isDemo = (c: Context): boolean => c.req.query('demo') === '1'
   const app = new Hono<{ Variables: Vars }>()
   app.use('*', glassesCors(extraOrigins))
-  app.get('/api/health', (c) => c.json({ ok: true, app: 'margin', name: APP_NAME, access: gate.health() }))
+  // data: whether own keys can be kept (sealed with DATA_ENCRYPTION_KEY); the shared account works either way.
+  app.get('/api/health', (c) => c.json({ ok: true, app: 'margin', name: APP_NAME, access: gate.health(), data: { encrypted: keys.ready, ready: keys.ready, problem: keys.problem } }))
   app.post('/api/devices', limitNewDevices(store, now), async (c) => c.json(await pairing.register(now())))
   // What Margin stores and the safety rules, readable by anyone before they connect.
   const privacy = privacyHtml({ hyperliquid: withHyperliquid })
@@ -139,15 +157,36 @@ export function createApp(deps: ServerDeps) {
     return c.html(support)
   })
   app.use('/api/me/*', requireDevice(pairing))
-  // Keys and user data need an admitted device. DEMO (?demo=1) also runs without one, on the
-  // made-up venue only: such a request is marked 'demo' and never reaches Binance, Hyperliquid or OpenRouter.
-  app.use('/api/me/*', requireAccess(gate, { demo: isDemo }))
+  // Keys and user data need an admitted device, or a device with its own Binance key. DEMO
+  // (?demo=1) also runs without either, on the made-up venue only: such a request is marked 'demo'
+  // and never reaches Binance, Hyperliquid or OpenRouter.
+  app.use('/api/me/*', requireAccessOrKey(gate, keys, { demo: isDemo }))
   app.route('/', accessRoutes(gate))
+  app.route('/', keyRoutes({ keys, store, now, fetch: http, base: binanceBase(env), market, changed: keyChanged }))
   app.get('/api/me/status', (c) => c.json({ ok: true, device: c.get('device').id }))
 
   const deviceOf = (c: Context<{ Variables: Vars }>): string => c.get('device').id
-  /** False for a DEMO request from a device without the access code. */
+  /** False for a DEMO request from a device without the access code or a key of its own. */
   const trusted = (c: Context<{ Variables: Vars }>): boolean => c.get('access') !== 'demo'
+
+  /** The device's own key wins; else the shared account, for a device admitted with the code. */
+  function accountOf(c: Context<{ Variables: Vars }>): Account {
+    const key = c.get('ownKey')
+    if (key) return { kind: 'own', ...own.get(key) }
+    const access = c.get('access')
+    return binance && (access === 'open' || access === 'admitted') ? { kind: 'shared', ref: 'shared', venue: binance } : NO_ACCOUNT
+  }
+
+  /** OpenRouter for this device, inside its daily budget; null when voice is off or for DEMO. */
+  const aiFor = (c: Context<{ Variables: Vars }>): OpenRouter | null => (ai && trusted(c) ? budgeted(ai, () => budget.take(deviceOf(c))) : null)
+
+  /** A key saved or removed: start a new session (the account changed) and drop its open cards. */
+  async function keyChanged(deviceId: string, previous: BinanceKeys | null, saved: { hint: string } | null): Promise<void> {
+    if (previous) own.forget(previous)
+    await startSession(store, deviceId, now())
+    for (const { key } of await store.list(`plan:${deviceId}:`)) await store.delete(key)
+    await logAction(store, deviceId, { at: now(), source: 'phone', text: 'Binance testnet key', result: saved ? `saved, ends in ${saved.hint}` : 'removed' })
+  }
 
   async function hlAddress(deviceId: string): Promise<{ address: string | null; from: 'phone' | 'env' | null }> {
     const settings = await loadSettings(store, deviceId, capMax)
@@ -157,12 +196,12 @@ export function createApp(deps: ServerDeps) {
   }
 
   /** The venues this request can see, plus statuses for the ones that are not set up. */
-  async function venuesFor(deviceId: string, demo: boolean): Promise<{ venues: Venue[]; missing: SourceStatus[] }> {
+  async function venuesFor(deviceId: string, demo: boolean, account: Account): Promise<{ venues: Venue[]; missing: SourceStatus[] }> {
     if (demo) return { venues: [createDemoVenue(store, deviceId, now, { hyperliquid: withHyperliquid })], missing: [] }
     const venues: Venue[] = []
     const missing: SourceStatus[] = []
-    if (binance) venues.push(binance)
-    else missing.push({ venue: 'binance', label: 'Binance TESTNET', configured: false, ok: false, message: `Add the Binance ${market} testnet keys on the server (SETUP.md)` })
+    if (account.venue) venues.push(account.venue)
+    else missing.push({ venue: 'binance', label: 'Binance TESTNET', configured: false, ok: false, message: keys.ready ? `Add your Binance ${market} testnet key on the phone page` : `Add the Binance ${market} testnet keys on the server (SETUP.md)` })
     if (!withHyperliquid) return { venues, missing }
     const { address } = await hlAddress(deviceId)
     if (address) venues.push(createHyperliquidVenue({ address, fetch: http, now }))
@@ -170,8 +209,8 @@ export function createApp(deps: ServerDeps) {
     return { venues, missing }
   }
 
-  async function collect(deviceId: string, demo: boolean): Promise<{ positions: VenuePosition[]; sources: SourceStatus[] }> {
-    const { venues, missing } = await venuesFor(deviceId, demo)
+  async function collect(deviceId: string, demo: boolean, account: Account): Promise<{ positions: VenuePosition[]; sources: SourceStatus[] }> {
+    const { venues, missing } = await venuesFor(deviceId, demo, account)
     const snaps = await Promise.all(venues.map((v) => v.snapshot()))
     return { positions: snaps.flatMap((s) => s.positions), sources: [...snaps.map((s) => s.status), ...missing] }
   }
@@ -210,7 +249,7 @@ export function createApp(deps: ServerDeps) {
   app.get('/api/me/positions', async (c) => {
     const deviceId = deviceOf(c)
     const demo = isDemo(c)
-    const [{ positions, sources }, settings] = await Promise.all([collect(deviceId, demo), loadSettings(store, deviceId, capMax)])
+    const [{ positions, sources }, settings] = await Promise.all([collect(deviceId, demo, accountOf(c)), loadSettings(store, deviceId, capMax)])
     const body: PositionsResponse = { positions: await withPnl(deviceId, positions), sources, settings, demo, serverTime: now() }
     return c.json(body)
   })
@@ -236,10 +275,12 @@ export function createApp(deps: ServerDeps) {
   /** Forget my data: everything Margin keeps for this device (privacy page), in one go. */
   app.delete('/api/me/data', async (c) => {
     const deviceId = deviceOf(c)
-    const keys = [`settings:${deviceId}`, `actions:${deviceId}`, `session:${deviceId}`, `demo:${deviceId}`, `rate:cmd:${deviceId}`, `rate:orders:${deviceId}`]
+    const kept = [`settings:${deviceId}`, `actions:${deviceId}`, `session:${deviceId}`, `demo:${deviceId}`, `rate:cmd:${deviceId}`, `rate:orders:${deviceId}`, keyName(deviceId)]
     const plans = (await store.list(`plan:${deviceId}:`)).map((row) => row.key)
-    for (const key of [...keys, ...plans]) await store.delete(key)
-    return c.json({ ok: true, deleted: keys.length + plans.length })
+    for (const key of [...kept, ...plans]) await store.delete(key)
+    const ownKey = c.get('ownKey')
+    if (ownKey) own.forget(ownKey)
+    return c.json({ ok: true, deleted: kept.length + plans.length })
   })
 
   app.get('/api/me/setup', async (c) => {
@@ -247,13 +288,18 @@ export function createApp(deps: ServerDeps) {
     const settings = await loadSettings(store, deviceId, capMax)
     // Without the access code: no live check and not the server's own address, only this device's setting.
     const live = trusted(c)
+    const account = accountOf(c)
+    const ownKey = c.get('ownKey')
     const hl = !withHyperliquid ? { address: null, from: null } : live ? await hlAddress(deviceId) : { address: settings.hlAddress, from: settings.hlAddress ? ('phone' as const) : null }
     const [binanceSnap, hlSnap] = await Promise.all([
-      binance && live ? binance.snapshot() : Promise.resolve(null),
+      account.venue && live ? account.venue.snapshot() : Promise.resolve(null),
       withHyperliquid && hl.address && live ? createHyperliquidVenue({ address: hl.address, fetch: http, now }).snapshot() : Promise.resolve(null),
     ])
     const body: SetupStatus = {
-      binance: { configured: binance !== null, market, ok: binanceSnap ? binanceSnap.status.ok : null, message: binanceSnap?.status.message ?? null, host: new URL(binanceBase(env)).host },
+      binance: { configured: account.venue !== null, market, ok: binanceSnap ? binanceSnap.status.ok : null, message: binanceSnap?.status.message ?? null, host: new URL(binanceBase(env)).host },
+      account: account.kind,
+      ownKey: ownKey ? viewOf(ownKey) : null,
+      ownKeys: { ready: keys.ready, problem: keys.problem },
       // null: the Hyperliquid venue is off (ENABLE_HYPERLIQUID), and the phone page leaves it out.
       hyperliquid: withHyperliquid ? { address: hl.address, from: hl.from, ok: hlSnap ? hlSnap.status.ok : null, message: hlSnap?.status.message ?? null } : null,
       openrouter: { configured: ai !== null },
@@ -271,13 +317,13 @@ export function createApp(deps: ServerDeps) {
   }
 
   /** A reading of a command -> a confirm card, a question, or a refusal. Everything is logged. */
-  async function toInterpretation(deviceId: string, demo: boolean, positionId: string, read: Parsed, source: string, heard: string | null): Promise<Interpretation> {
+  async function toInterpretation(deviceId: string, demo: boolean, account: Account, positionId: string, read: Parsed, source: string, heard: string | null): Promise<Interpretation> {
     const log = (result: string) => logAction(store, deviceId, { at: now(), source, text: heard ? `"${heard}"` : read.ok ? describeIntent(read.intent) : '-', result })
     if (!read.ok) {
       await log(`asked again: ${read.message}`)
       return { kind: 'ask', heard, message: read.message }
     }
-    const { positions } = await collect(deviceId, demo)
+    const { positions } = await collect(deviceId, demo, account)
     const named = read.symbol ? positions.filter((p) => p.symbol === read.symbol) : []
     const position = named.find((p) => p.writable) ?? named[0] ?? positions.find((p) => p.id === positionId)
     if (!position) {
@@ -295,7 +341,8 @@ export function createApp(deps: ServerDeps) {
       return { kind: outcome.kind, heard, message: outcome.message }
     }
     await dropExpiredPlans(deviceId)
-    await store.set(`plan:${deviceId}:${outcome.plan.id}`, outcome.plan)
+    // The card remembers its account: a Yes after the key changed sends nothing (executePlan).
+    await store.set(`plan:${deviceId}:${outcome.plan.id}`, { ...outcome.plan, account: account.ref } satisfies BoundPlan)
     return { kind: 'plan', heard, plan: outcome.plan.view }
   }
 
@@ -306,7 +353,7 @@ export function createApp(deps: ServerDeps) {
     const intent = validIntent(body?.intent)
     if (!intent || typeof body?.positionId !== 'string') return jsonError(c, 400, 'send positionId and a valid intent')
     const source = body.source === 'alert' ? 'alert' : 'menu'
-    return c.json(await toInterpretation(deviceId, isDemo(c), body.positionId, { ok: true, intent, symbol: null }, source, null))
+    return c.json(await toInterpretation(deviceId, isDemo(c), accountOf(c), body.positionId, { ok: true, intent, symbol: null }, source, null))
   })
 
   app.post('/api/me/command', async (c) => {
@@ -314,9 +361,10 @@ export function createApp(deps: ServerDeps) {
     if (await rateLimited(`rate:cmd:${deviceId}`, COMMANDS_PER_MINUTE)) return jsonError(c, 429, 'Too many commands, wait a moment')
     const body = (await c.req.json().catch(() => null)) as { positionId?: unknown; text?: unknown } | null
     if (typeof body?.positionId !== 'string' || typeof body.text !== 'string' || body.text.length > 300) return jsonError(c, 400, 'send positionId and text (at most 300 characters)')
-    const { positions } = await collect(deviceId, isDemo(c))
-    const read = await interpret(body.text, positions.map((p) => p.symbol), trusted(c) ? ai : null)
-    return c.json(await toInterpretation(deviceId, isDemo(c), body.positionId, read, 'voice', body.text.trim()))
+    const account = accountOf(c)
+    const { positions } = await collect(deviceId, isDemo(c), account)
+    const read = await interpret(body.text, positions.map((p) => p.symbol), aiFor(c))
+    return c.json(await toInterpretation(deviceId, isDemo(c), account, body.positionId, read, 'voice', body.text.trim()))
   })
 
   app.post('/api/me/voice', async (c) => {
@@ -327,13 +375,16 @@ export function createApp(deps: ServerDeps) {
     if (await rateLimited(`rate:cmd:${deviceId}`, COMMANDS_PER_MINUTE)) return jsonError(c, 429, 'Too many commands, wait a moment')
     const wav = new Uint8Array(await c.req.arrayBuffer())
     if (wav.length < 44 || wav.length > MAX_AUDIO_BYTES || String.fromCharCode(...wav.subarray(0, 4)) !== 'RIFF') return jsonError(c, 400, 'send a WAV file of at most 1 MB')
+    // The daily budget, per device and for the server, before anything reaches OpenRouter.
+    if (!(await budget.take(deviceId))) return jsonError(c, 429, DAILY_VOICE_LIMIT)
     const heard = await ai.transcribe(wav, TRANSCRIBE_HINT)
     // Silence never becomes a command: the lens says so and nothing is planned.
     if (!heard.ok) return c.json({ kind: 'ask', heard: null, message: heard.nothingHeard ? `${NOTHING_HEARD}. Tap to try again.` : heard.message } satisfies Interpretation)
     const text = heard.text.trim()
-    const { positions } = await collect(deviceId, isDemo(c))
-    const read = await interpret(text, positions.map((p) => p.symbol), ai)
-    return c.json(await toInterpretation(deviceId, isDemo(c), positionId, read, 'voice', text || null))
+    const account = accountOf(c)
+    const { positions } = await collect(deviceId, isDemo(c), account)
+    const read = await interpret(text, positions.map((p) => p.symbol), aiFor(c))
+    return c.json(await toInterpretation(deviceId, isDemo(c), account, positionId, read, 'voice', text || null))
   })
 
   app.post('/api/me/plans/cancel', async (c) => {
@@ -361,12 +412,15 @@ export function createApp(deps: ServerDeps) {
     if (seen && seen.venue !== 'demo' && !trusted(c)) return jsonError(c, 403, ACCESS_NEEDED)
     // One plan, one order: the plan is taken out of the store in one atomic step before anything
     // is sent. Of two taps, or two server instances, only one gets it; the other sends nothing.
-    const plan = await claim<StoredPlan>(key)
+    const plan = await claim<BoundPlan>(key)
     if (!plan) return jsonError(c, 404, 'That confirm card expired or was already used. Nothing was sent.')
     if (plan.expiresAt < now()) return jsonError(c, 409, 'That confirm card expired. Nothing was sent.')
     if (await rateLimited(`rate:orders:${deviceId}`, ORDERS_PER_MINUTE)) return jsonError(c, 429, 'Too many orders in a minute. Nothing was sent.')
     if (plan.venue !== 'demo' && !trusted(c)) return jsonError(c, 403, ACCESS_NEEDED)
-    const venue = plan.venue === 'demo' ? createDemoVenue(store, deviceId, now) : plan.venue === 'binance' ? binance : null
+    // Only the account the card was made on: never the shared one for an own-key card, or the reverse.
+    const account = accountOf(c)
+    if (plan.venue === 'binance' && (account.ref === null || (plan.account ?? 'shared') !== account.ref)) return jsonError(c, 409, KEY_CHANGED)
+    const venue = plan.venue === 'demo' ? createDemoVenue(store, deviceId, now) : plan.venue === 'binance' ? account.venue : null
     if (!venue?.execute) return jsonError(c, 403, 'That venue is read-only in Margin. Nothing was sent.')
     const log = (result: string) => logAction(store, deviceId, { at: now(), source: plan.source, text: plan.view.question, result })
     try {

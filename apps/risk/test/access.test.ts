@@ -6,6 +6,7 @@ import type { OpenRouter } from '@headsup/server/openrouter'
 import { memoryStore } from '@headsup/server/store'
 import { pcmToWav } from '@headsup/core/audio/wav'
 import { createApp } from '../server/app'
+import { SET_UP_NEEDED } from '../shared/messages'
 import { buildScreen } from '../src/lens/screens'
 import * as m from '../src/session/machine'
 import type { ExecResult, Interpretation, PositionsResponse, SetupStatus } from '../shared/types'
@@ -35,7 +36,8 @@ describe('access code (Margin)', () => {
     for (const path of ['/api/me/positions', '/api/me/setup', '/api/me/settings', '/api/me/actions', '/api/me/status']) {
       const answer = await s.get(path)
       expect(answer.status, path).toBe(403)
-      expect(await answer.json()).toEqual({ ok: false, error: ACCESS_NEEDED })
+      // Two ways in: the code, or a Binance testnet key of the wearer's own (test/own-keys.test.ts).
+      expect(await answer.json()).toEqual({ ok: false, error: SET_UP_NEEDED })
     }
     expect((await s.post('/api/me/command', { positionId: 'binance:BTCUSDT', text: 'close half' })).status).toBe(403)
     expect((await s.post('/api/me/orders', { planId: 'plan1' })).status).toBe(403)

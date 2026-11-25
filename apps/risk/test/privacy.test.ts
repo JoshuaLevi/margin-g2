@@ -15,13 +15,20 @@ describe('privacy page', () => {
     expect(res.headers.get('content-type')).toMatch(/^text\/html/)
     expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'")
     const html = await res.text()
-    for (const words of ['What is stored, and for how long', 'Until the next session', '15 minutes and 1 hour', 'data_collection &quot;deny&quot;', 'Forget my data', 'Testnet only, in code', 'Only reduces', 'Size cap', 'A confirm card with the destination', 'Not financial advice', 'A session, not a pager']) {
+    for (const words of ['What is stored, and for how long', 'Until the next session', '15 minutes and 1 hour', 'data_collection &quot;deny&quot;', 'Forget my data', 'Testnet only, in code', 'Only reduces', 'Size cap', 'A confirm card with the destination', 'Not financial advice', 'A session, not a pager', 'Your key or the access code']) {
       expect(html, words).toContain(words)
     }
     // Margin is a Binance spot testnet app: the optional Hyperliquid venue is off here.
     expect(html).not.toMatch(/hyperliquid/i)
     for (const secret of ['margin-test-access-code-4kZ', 'test-api-key-1234567890', 'test-api-secret-0987654321']) expect(html).not.toContain(secret)
     expect(html).not.toMatch(/20\d\d/)
+  })
+
+  it('lists your own testnet key (encrypted, never sent back, deleted by Forget my data) and the daily voice counts', async () => {
+    const html = await (await createApp({ store: memoryStore(), env: {}, now: () => NOW }).request('/privacy')).text()
+    for (const words of ['Your Binance testnet key and secret', 'encrypted (AES-256-GCM) under your device', 'Until Remove my key or Forget my data', 'never sent back to the phone page or the glasses', 'A key that fails the check is not stored', 'deletes your own key, settings', 'a count, no text', 'Forget my data does not reset it']) {
+      expect(html, words).toContain(words)
+    }
   })
 })
 

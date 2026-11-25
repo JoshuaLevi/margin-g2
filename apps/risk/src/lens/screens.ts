@@ -5,6 +5,7 @@ import { CELEBRATION } from '@headsup/core/glasses/frames'
 import { captureLayer, image, line } from '@headsup/core/screens/layout'
 import type { Brightness, ContainerSpec, MenuItemSpec, ScreenSpec, TextSpec } from '@headsup/core/screens/spec'
 import { APP_NAME } from '../../shared/brand'
+import { SET_UP_NEEDED } from '../../shared/messages'
 import { formatAge, formatAmount, formatGlancePrice, formatMoney, formatPct, formatPnl, formatPrice, formatQty, formatSignedMoney, nicePrice } from '../../shared/format'
 import { meterGlyphs } from '../../shared/risk'
 import type { ExecResult, PlanView, PositionView } from '../../shared/types'
@@ -236,6 +237,11 @@ function statusPage(s: State, which: 'boot' | 'offline' | 'setup' | 'empty', now
   if (which === 'boot') return rows('boot', [[APP_NAME, 2], [`Connecting to the ${APP_NAME} server...`, 4], [apiHost(), 1]], `Tap: retry${tag}`, MENU_ITEMS)
   if (which === 'offline') {
     const reason = offlineReason(s.error)
+    // No access code and no key of its own yet: a set-up step on the phone, not an outage.
+    if (reason === SET_UP_NEEDED) {
+      const [first, rest] = wrap2(reason)
+      return rows('offline', [[`${APP_NAME} · set up on your phone`, 4], [first, 3], [rest, 3], ['testnet.binance.vision: free, virtual money', 2], [apiHost(), 1]], `Tap: check again · Hold: menu${tag}`, MENU_ITEMS)
+    }
     // The server answered but refused this device: the access code goes on the phone page.
     const title = reason && /access.code/i.test(reason) ? 'Access code needed' : `Can't reach the ${APP_NAME} server`
     return rows('offline', [[title, 4], [apiHost(), 2], ...(reason ? [[reason, 2] as const] : []), ['Retrying every 5 s', 1]], `Tap: retry now · Hold: menu${tag}`, MENU_ITEMS)

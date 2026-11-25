@@ -8,8 +8,10 @@ import { isDemo, LOG_PREFIX } from './config'
 import { createMarginApp, TEXT_PRIORITY } from './controller'
 import { startPhonePage } from './phone'
 
-const demo = isDemo()
-document.title = demo ? `${APP_NAME} DEMO` : APP_NAME
+const urlDemo = isDemo()
+document.title = urlDemo ? `${APP_NAME} DEMO` : APP_NAME
+/** DEMO chosen on the phone page, kept in host storage: a packed app has no URL to add ?demo=1 to. */
+const DEMO_KEY = 'margin.demo'
 
 /** ?demo=1&preview=phone: the phone page alone in any browser (no glasses, no bridge), against the running server. */
 function previewPhone(root: HTMLElement): void {
@@ -18,7 +20,7 @@ function previewPhone(root: HTMLElement): void {
   startPhonePage(root, () => (pending ??= connectApi(store)), true)
 }
 
-const previewRoot = demo && new URLSearchParams(location.search).get('preview') === 'phone' ? document.getElementById('app') : null
+const previewRoot = urlDemo && new URLSearchParams(location.search).get('preview') === 'phone' ? document.getElementById('app') : null
 if (previewRoot) previewPhone(previewRoot)
 else void startShell({
   prefix: LOG_PREFIX,
@@ -33,8 +35,18 @@ else void startShell({
       })
       return pending
     }
+    const demo = urlDemo || (await ctx.store.get(DEMO_KEY).catch(() => null)) === '1'
+    if (demo) document.title = `${APP_NAME} DEMO`
+    // The URL's DEMO (simulator, dev pages) stays on; the phone page's choice can be turned off again.
+    const switchDemo = urlDemo
+      ? undefined
+      : (on: boolean) =>
+          void ctx.store
+            .set(DEMO_KEY, on ? '1' : '')
+            .catch((error: unknown) => ctx.log.warn(`demo switch not saved: ${error instanceof Error ? error.message : String(error)}`))
+            .finally(() => location.reload())
     const root = document.getElementById('app')
-    if (root) startPhonePage(root, connect, demo)
+    if (root) startPhonePage(root, connect, demo, switchDemo)
     return createMarginApp({ log: ctx.log, mic: ctx.mic, images: ctx.images, requestRender: ctx.requestRender, now: ctx.now, connect, timer: ctx.startTimer, demo })
   },
 })

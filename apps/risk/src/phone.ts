@@ -8,6 +8,7 @@ import { MAX_THRESHOLD_PCT, MIN_THRESHOLD_PCT } from '../shared/risk'
 import type { ActionEntry, SetupStatus } from '../shared/types'
 import { ApiError, type Api } from './api'
 import { API_URL, withDemo } from './config'
+import { demoSection, KEY_ROUTE, keySection, leaveDemoButton, type KeyStatus } from './phone-key'
 
 type Child = Node | string | null | false
 
@@ -30,7 +31,8 @@ function setupSection(s: SetupStatus): HTMLElement {
     'section',
     {},
     el('h2', {}, 'CONNECTIONS'),
-    statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? 'missing' : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
+    statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? 'missing' : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : s.ownKeys.ready ? 'add your key below' : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
+    s.account === 'none' ? null : el('p', { class: 'muted' }, s.account === 'own' ? `Your own testnet account (key ending in ${s.ownKey?.hint ?? '?'}).` : `The shared demo account of this ${APP_NAME} server: everyone with the access code sees it.`),
     // Only when the server runs with ENABLE_HYPERLIQUID; off by default.
     h ? statusRow('Hyperliquid (read-only)', !h.address ? 'missing' : h.ok === false ? 'error' : 'ok', h.address ? `${shortAddress(h.address)} from ${h.from === 'phone' ? 'this page' : 'the server'}${h.message ? ` · ${h.message}` : ''}` : 'add an address below') : null,
     statusRow('Voice (OpenRouter)', s.openrouter.configured ? 'ok' : 'missing', s.openrouter.configured ? 'transcribes on the server' : 'OPENROUTER_API_KEY on the server'),
@@ -84,7 +86,7 @@ function safetySection(capUsd: number, api: Api, demo: boolean): HTMLElement {
     if (!armed) {
       armed = true
       forget.textContent = 'Tap again to delete'
-      result.textContent = `Deletes your settings, actions log, session and open cards on the ${APP_NAME} server.`
+      result.textContent = `Deletes your settings, actions log, session, open cards and your own key on the ${APP_NAME} server.`
       return
     }
     armed = false
@@ -110,10 +112,13 @@ function safetySection(capUsd: number, api: Api, demo: boolean): HTMLElement {
 /** A server that refuses this device until the access code is typed (or that is locked). */
 export const needsCode = (access: AccessView): boolean => !access.ready || !access.admitted
 
+/** The access code is the second way in, next to an own key: the server's shared demo account. */
+const OPEN_INTRO = `Got an access code for this ${APP_NAME} server? Type it once to use its shared demo account; this phone page and your glasses stay unlocked.`
+
 /** The access code, typed once per device; the field is drawn once so a refresh never drops it. */
 function accessSection(api: Api, onUnlocked: () => void): { node: HTMLElement; show(access: AccessView): void } {
   const input = el('input', { type: 'password', id: 'access-code', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Access code' }) as HTMLInputElement
-  const intro = el('p', {}, `This ${APP_NAME} server only works for devices that know its access code. Type it once: this phone page and your glasses stay unlocked.`)
+  const intro = el('p', {}, OPEN_INTRO)
   const result = el('p', { class: 'warn', role: 'alert' }, ' ')
   const unlock = el('button', { class: 'primary' }, 'Unlock')
   const form = el('div', {}, el('label', { for: 'access-code', style: 'display: block; margin-top: 12px' }, 'Access code'), input, el('div', { class: 'row' }, unlock))
@@ -140,18 +145,20 @@ function accessSection(api: Api, onUnlocked: () => void): { node: HTMLElement; s
     show(access) {
       const locked = !access.ready
       form.style.display = locked ? 'none' : ''
-      intro.textContent = locked ? `This ${APP_NAME} server is locked: ${access.problem ?? 'it has no access code'}. Set ACCESS_CODE on the server (SETUP.md, Vercel step), then open this page again.` : `This ${APP_NAME} server only works for devices that know its access code. Type it once: this phone page and your glasses stay unlocked.`
+      intro.textContent = locked ? `This ${APP_NAME} server is locked: ${access.problem ?? 'it has no access code'}. Set ACCESS_CODE on the server (SETUP.md, Vercel step), then open this page again.` : OPEN_INTRO
     },
   }
 }
 
-export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, demo: boolean): void {
+/** `switchDemo`: turns DEMO on or off for this device and reloads (the packed app has no URL to change). */
+export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, demo: boolean, switchDemo?: (on: boolean) => void): void {
   const header = el(
     'div',
     {},
     el('h1', {}, APP_NAME, demo ? el('span', { class: 'badge' }, 'DEMO') : null),
     el('p', { class: 'muted' }, 'A trading session on the glasses · Binance spot TESTNET'),
     demo ? el('p', { class: 'warn' }, 'DEMO mode: the lens shows made-up positions, nothing is sent anywhere.') : null,
+    demo && switchDemo ? leaveDemoButton(switchDemo) : null,
   )
   const setupBox = el('div', {}, el('section', {}, el('p', { class: 'muted' }, 'Checking connections...')))
   const actionsBox = el('div', {})
@@ -163,18 +170,31 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
   const safetyBox = el('div', {})
 
   let gate: ReturnType<typeof accessSection> | null = null
+  // The own-key section is drawn again only when the key changes, so typing is never interrupted.
+  const keyBox = el('div', {})
+  const demoBox = switchDemo ? demoSection(switchDemo) : null
+  let keyShown: string | null = null
+  function showKey(status: KeyStatus, a: Api): void {
+    const shape = `${status.key?.hint ?? '-'} ${status.ready}`
+    if (shape === keyShown) return
+    keyShown = shape
+    keyBox.replaceChildren(keySection(status, a, () => void loadSetup().then(loadActions)))
+  }
 
   /** Refreshes the connection status; the forms are drawn once, so typing is never interrupted. */
   async function loadSetup(): Promise<void> {
     try {
       const a = await connect()
       // DEMO runs without the code (made-up venue only); the real path asks for it first.
-      const access = demo ? null : await a.get<AccessView>('/api/me/access')
-      if (access && needsCode(access)) {
+      const [access, keyStatus] = demo ? [null, null] : await Promise.all([a.get<AccessView>('/api/me/access'), a.get<KeyStatus>(KEY_ROUTE)])
+      if (keyStatus) showKey(keyStatus, a)
+      // Two ways in: a key of your own (no code), or the access code (the shared demo account).
+      if (access && needsCode(access) && !(access.ready && keyStatus?.key)) {
         formShown = false
         if (!gate) gate = accessSection(a, () => void loadSetup().then(loadActions))
         gate.show(access)
-        if (!setupBox.contains(gate.node)) setupBox.replaceChildren(gate.node)
+        const parts = access.ready ? [keyBox, gate.node, ...(demoBox ? [demoBox] : [])] : [gate.node]
+        if (parts.some((p) => !setupBox.contains(p))) setupBox.replaceChildren(...parts)
         return
       }
       gate = null
@@ -185,7 +205,7 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
         formShown = true
         formBox.replaceChildren(settingsSection(setup, a, demo, () => void loadSetup()))
       }
-      setupBox.replaceChildren(connBox, formBox, safetyBox)
+      setupBox.replaceChildren(...[connBox, ...(keyStatus ? [keyBox] : []), formBox, safetyBox])
     } catch (error: unknown) {
       formShown = false
       setupBox.replaceChildren(el('section', {}, el('h2', {}, 'CONNECTIONS'), el('p', {}, error instanceof ApiError && error.status === 0 ? error.message : `${APP_NAME} server: ${error instanceof Error ? error.message : String(error)}`), el('p', { class: 'muted' }, 'Start it with npm run server, or check VITE_API_URL.')))
@@ -203,8 +223,8 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
     }
   }
 
-  void loadSetup()
-  void loadActions()
+  // Actions after the first setup: a device without the code or a key would only be refused.
+  void loadSetup().then(loadActions)
   const every = (window as unknown as { __nativeSetInterval?: (fn: () => void, ms: number) => unknown }).__nativeSetInterval ?? ((fn: () => void, ms: number) => setInterval(fn, ms))
   every(() => void loadActions(), 5_000)
   every(() => void loadSetup(), 60_000)

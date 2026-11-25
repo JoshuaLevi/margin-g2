@@ -228,7 +228,7 @@ export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> 
     await (await ensureApi()).post(withDemo('/api/me/session', demo), {})
   } catch (error: unknown) {
     set(machine.onDataError(state, message(error)))
-    log.warn(`server not reachable at start: ${message(error)}`)
+    log.warn(`no session at start: ${message(error)}`)
   }
   await Promise.race([poll(), new Promise<void>((resolve) => deps.timer(resolve, FIRST_DATA_MS))])
   schedulePoll()

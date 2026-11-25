@@ -96,6 +96,9 @@ Optional variables:
 | `BINANCE_FUTURES_HOST` | `demo` | Futures only: `demo` (`demo-fapi.binance.com`) or `testnet` (`testnet.binancefuture.com`) |
 | `RISK_MAX_ORDER_USD` | `10000` | Upper limit for the size cap |
 | `ACCESS_CODE` | none | Access code per deployment (step 3b); required on Vercel |
+| `DATA_ENCRYPTION_KEY` | none | 32 random bytes, base64. Seals each device's own Binance testnet key; without it own keys are off, on the Mac too |
+| `MARGIN_DEVICE_DAILY_AI_CALLS` | `50` | OpenRouter calls (voice transcripts and the AI parser) per device per UTC day |
+| `MARGIN_DAILY_AI_CALLS` | `300` | OpenRouter calls for the whole server per UTC day |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | none | Store for deploys. Without them the store is a local file (`.data/kv.json`) |
 | `SUPABASE_KV_TABLE` | `kv` | The store's table; Margin uses `kv_risk` |
 | `ALLOWED_ORIGINS` | none | Extra browser origins for CORS |

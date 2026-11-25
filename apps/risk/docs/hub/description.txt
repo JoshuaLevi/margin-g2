@@ -1,0 +1,5 @@
+A trading session on the lens, for the Binance spot testnet. Margin shows one position large: its P&L since the session started, how far your stop is and what it would cost if it fired now, beside the last 20 five-minute candles. Say "close half" or "stop at 1,640": a card says in plain words what will happen and where the order goes, and one tap on Yes sends it. Your voice never confirms; only a tap does. Orders only sell what you hold, are checked against your size cap, and a partial close keeps your stop on what is left.
+
+Bring your own Binance spot testnet key: log in at testnet.binance.vision with GitHub and paste the key on Margin's phone page. Margin checks it with one read, keeps it encrypted, and shows only its last four characters. Forget my data deletes it.
+
+Testnet only: virtual money, and Margin refuses Binance's real hosts in code. Not financial advice. Margin runs while it is open on the glasses.

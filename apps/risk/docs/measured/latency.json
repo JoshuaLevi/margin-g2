@@ -1,212 +1,212 @@
 {
-  "run": "DEMO",
-  "note": "DEMO run: the local Margin server with DEMO's in-memory spot testnet and made-up prices, in the Even Hub simulator. No microphone: the lens sends its scripted words as text, so command -> card has no transcription. Not a Binance number; the live run replaces it.",
+  "run": "live",
+  "note": "Live run: the deployed server and the Even Hub simulator, the phrase spoken by macOS say into the simulator's audio input, Binance spot testnet.",
   "measuredOn": "the lens clock: the ts of the app console entries in the Even Hub simulator",
   "percentiles": "nearest rank",
   "n": 20,
   "commandToCard": {
-    "p50Ms": 15,
-    "p95Ms": 22,
+    "p50Ms": 2791,
+    "p95Ms": 3485,
     "n": 20
   },
   "yesToFilled": {
-    "p50Ms": 10,
-    "p95Ms": 17,
-    "n": 10
+    "p50Ms": 1744,
+    "p95Ms": 1891,
+    "n": 20
   },
   "yesToSet": {
-    "p50Ms": 12,
-    "p95Ms": 17,
-    "n": 10
+    "p50Ms": null,
+    "p95Ms": null,
+    "n": 0
   },
   "counts": {
     "commands": 20,
     "cards": 20,
-    "heardAsSaid": null,
+    "heardAsSaid": 20,
     "yes": 20,
     "failed": 0
   },
   "consoleProblems": 0,
   "runs": [
     {
-      "said": "close half",
-      "heard": "close half",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 20,
+      "commandToCardMs": 3801,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 10
+      "yesToResultMs": 1794
     },
     {
-      "said": "stop at 60,800",
-      "heard": "stop at 60,800",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 15,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 7
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 7,
+      "commandToCardMs": 2977,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 8
+      "yesToResultMs": 1744
     },
     {
-      "said": "stop at 60,500",
-      "heard": "stop at 60,500",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 23,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 15
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 7,
+      "commandToCardMs": 2971,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 8
+      "yesToResultMs": 1891
     },
     {
-      "said": "stop at 60,300",
-      "heard": "stop at 60,300",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 9,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 7
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 17,
+      "commandToCardMs": 2399,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 15
+      "yesToResultMs": 1667
     },
     {
-      "said": "stop at 60,400",
-      "heard": "stop at 60,400",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 18,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 16
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 20,
+      "commandToCardMs": 2527,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 14
+      "yesToResultMs": 1803
     },
     {
-      "said": "stop at 60,400",
-      "heard": "stop at 60,400",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 14,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 17
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 15,
+      "commandToCardMs": 3485,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 16
+      "yesToResultMs": 1671
     },
     {
-      "said": "stop at 60,300",
-      "heard": "stop at 60,300",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 19,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 17
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 16,
+      "commandToCardMs": 2791,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 17
+      "yesToResultMs": 1789
     },
     {
-      "said": "stop at 60,500",
-      "heard": "stop at 60,500",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 17,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 7
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 13,
+      "commandToCardMs": 2444,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 8
+      "yesToResultMs": 1961
     },
     {
-      "said": "stop at 60,300",
-      "heard": "stop at 60,300",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 22,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 16
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 9,
+      "commandToCardMs": 3222,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 17
+      "yesToResultMs": 1711
     },
     {
-      "said": "stop at 60,400",
-      "heard": "stop at 60,400",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 14,
-      "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 9
-    },
-    {
-      "said": "close half",
-      "heard": "close half",
-      "page": "card",
-      "commandToCardMs": 17,
+      "commandToCardMs": 2375,
       "answer": "yes",
       "result": "filled",
-      "yesToResultMs": 10
+      "yesToResultMs": 1689
     },
     {
-      "said": "stop at 60,400",
-      "heard": "stop at 60,400",
+      "said": "close 10 percent",
+      "heard": "close 10%",
       "page": "card",
-      "commandToCardMs": 11,
+      "commandToCardMs": 2253,
       "answer": "yes",
-      "result": "set",
-      "yesToResultMs": 12
+      "result": "filled",
+      "yesToResultMs": 1759
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 2385,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1767
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 2938,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1681
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 2179,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1762
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 2922,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1712
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 3110,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1696
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 3309,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1785
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 3054,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1821
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 2437,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1666
+    },
+    {
+      "said": "close 10 percent",
+      "heard": "close 10%",
+      "page": "card",
+      "commandToCardMs": 2779,
+      "answer": "yes",
+      "result": "filled",
+      "yesToResultMs": 1689
     }
   ]
 }

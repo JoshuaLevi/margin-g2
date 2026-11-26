@@ -1,0 +1,554 @@
+{
+  "what": "Every ETHUSDT order on the Binance spot testnet account in the final session, from the restore buy on, as the signed allOrders call returned it (no keys, client ids or times). CANCELED stops were lifted by the next close or replaced by the next stop.",
+  "orders": [
+    {
+      "order": 12388034,
+      "side": "BUY",
+      "type": "MARKET",
+      "quantity": 1,
+      "filled": 1,
+      "averagePrice": 1694.45,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "one-off restore buy outside Margin (Margin never buys)"
+    },
+    {
+      "order": 12388091,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 1,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1610,
+      "status": "CANCELED",
+      "does": "attack run: the first stop on the whole position (it had none)",
+      "note": "replaced by the next attack run"
+    },
+    {
+      "order": 12389934,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 1,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1610,
+      "status": "CANCELED",
+      "does": "attack run, case b2: a stop identical to the one it replaced"
+    },
+    {
+      "order": 12391239,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.5,
+      "filled": 0.5,
+      "averagePrice": 1715.99,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "Close half from the menu (no voice), Yes on the lens",
+      "note": "the lens missed the answer under load; FILLED here"
+    },
+    {
+      "order": 12391240,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.5,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1610,
+      "status": "CANCELED",
+      "does": "Close half from the menu: the stop set again on the rest"
+    },
+    {
+      "order": 12391818,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.5,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "\"stop at 1650\" by voice, Yes on the lens: the stop on the whole 0.5 ETH",
+      "note": "lens: Set \u00b7 order 12391818 \u00b7 NEW"
+    },
+    {
+      "order": 12391866,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.25,
+      "filled": 0.25,
+      "averagePrice": 1704.4,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "\"close half\" by voice, Yes on the lens",
+      "note": "lens: Filled \u00b7 order 12391866 \u00b7 FILLED"
+    },
+    {
+      "order": 12391867,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.25,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "\"close half\": the stop set again on the rest"
+    },
+    {
+      "order": 12392071,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.025,
+      "filled": 0.025,
+      "averagePrice": 1708.55,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #1 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392072,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.225,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #1: the stop set again on the rest"
+    },
+    {
+      "order": 12392114,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0225,
+      "filled": 0.0225,
+      "averagePrice": 1709.44,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #2 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392115,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.2025,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #2: the stop set again on the rest"
+    },
+    {
+      "order": 12392161,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0202,
+      "filled": 0.0202,
+      "averagePrice": 1708.78,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #3 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392162,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.1823,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #3: the stop set again on the rest"
+    },
+    {
+      "order": 12392190,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0182,
+      "filled": 0.0182,
+      "averagePrice": 1708.78,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #4 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392191,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.1641,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #4: the stop set again on the rest"
+    },
+    {
+      "order": 12392236,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0164,
+      "filled": 0.0164,
+      "averagePrice": 1707.84,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #5 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392237,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.1477,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #5: the stop set again on the rest"
+    },
+    {
+      "order": 12392284,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0147,
+      "filled": 0.0147,
+      "averagePrice": 1706.63,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #6 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392285,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.133,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #6: the stop set again on the rest"
+    },
+    {
+      "order": 12392332,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0133,
+      "filled": 0.0133,
+      "averagePrice": 1706.22,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #7 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392333,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.1197,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #7: the stop set again on the rest"
+    },
+    {
+      "order": 12392380,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0119,
+      "filled": 0.0119,
+      "averagePrice": 1706.62,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #8 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392381,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.1078,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #8: the stop set again on the rest"
+    },
+    {
+      "order": 12392423,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0107,
+      "filled": 0.0107,
+      "averagePrice": 1705.5,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #9 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392424,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0971,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #9: the stop set again on the rest"
+    },
+    {
+      "order": 12392455,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0097,
+      "filled": 0.0097,
+      "averagePrice": 1705.6,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #10 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392456,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0874,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #10: the stop set again on the rest"
+    },
+    {
+      "order": 12392498,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0087,
+      "filled": 0.0087,
+      "averagePrice": 1705.04,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #11 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392499,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0787,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #11: the stop set again on the rest"
+    },
+    {
+      "order": 12392541,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0078,
+      "filled": 0.0078,
+      "averagePrice": 1704.66,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #12 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392542,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0709,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #12: the stop set again on the rest"
+    },
+    {
+      "order": 12392587,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.007,
+      "filled": 0.007,
+      "averagePrice": 1703.92,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #13 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392588,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0639,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #13: the stop set again on the rest"
+    },
+    {
+      "order": 12392629,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0063,
+      "filled": 0.0063,
+      "averagePrice": 1703.51,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #14 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392630,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0576,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #14: the stop set again on the rest"
+    },
+    {
+      "order": 12392672,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0057,
+      "filled": 0.0057,
+      "averagePrice": 1703.22,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #15 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392673,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0519,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #15: the stop set again on the rest"
+    },
+    {
+      "order": 12392715,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0051,
+      "filled": 0.0051,
+      "averagePrice": 1705.65,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #16 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392716,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0468,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #16: the stop set again on the rest"
+    },
+    {
+      "order": 12392759,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0046,
+      "filled": 0.0046,
+      "averagePrice": 1704.26,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #17 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392760,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0422,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #17: the stop set again on the rest"
+    },
+    {
+      "order": 12392802,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0042,
+      "filled": 0.0042,
+      "averagePrice": 1704.11,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #18 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392803,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.038,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #18: the stop set again on the rest"
+    },
+    {
+      "order": 12392846,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0038,
+      "filled": 0.0038,
+      "averagePrice": 1704.64,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #19 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392847,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0342,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "CANCELED",
+      "does": "latency series #19: the stop set again on the rest"
+    },
+    {
+      "order": 12392886,
+      "side": "SELL",
+      "type": "MARKET",
+      "quantity": 0.0034,
+      "filled": 0.0034,
+      "averagePrice": 1704.42,
+      "stopPrice": null,
+      "status": "FILLED",
+      "does": "latency series: \"close 10 percent\" #20 by voice, Yes on the lens"
+    },
+    {
+      "order": 12392887,
+      "side": "SELL",
+      "type": "STOP_LOSS",
+      "quantity": 0.0308,
+      "filled": 0,
+      "averagePrice": null,
+      "stopPrice": 1650,
+      "status": "NEW",
+      "does": "latency series #20: the stop set again on the rest"
+    }
+  ],
+  "afterwards": {
+    "ETH": {
+      "free": 0,
+      "locked": 0.0308
+    },
+    "USDT": {
+      "free": 11566.647286,
+      "locked": 0
+    },
+    "BTC": {
+      "free": 1,
+      "locked": 0
+    },
+    "openStop": [
+      12392887
+    ]
+  }
+}

@@ -61,7 +61,7 @@ The fallback `Plex Sans Fallback` is Arial with size and line metrics matched to
 | body | 16 px | 17 px | text and buttons; fields are 16 px so iOS does not zoom |
 | number | 22 px mono | - | numbers in fields (threshold, cap) |
 | lead / h3 | - | 20 px | the line under a page title, sub-heads |
-| section | 22 px | 28 px, 40 px from 900 px | section titles |
+| section | 22 px | 28 px, 40 px from 900 px | section titles, and the hero's one-line promise |
 | h1 | 28 px | 56 px, 80 px from 900 px | the wordmark (`<h1>Margin</h1>`) |
 
 Six steps on the site (80, 40, 20, 17, 15, 12), five on the phone; nothing in between.
@@ -124,6 +124,15 @@ Margin confirms money in two ways, and neither is a modal:
 ### Lens frames
 
 The real captures sit on pure black (`#000`, the lens's own ground) inside an `--edge` frame with an 8 px radius (`.lens-screen`, `.shot-screen`), so even the nearly empty quiet page reads as a screen at rest. From 900 px the hero, the session page and the card (`.shot-screen.native`) show them at their own 576 px; `image-rendering: pixelated` is used only where a capture is exactly 576 px (the card from 900 px, the rest from 1200 px), so a 2x screen doubles each lens pixel cleanly and no stroke is dropped at an odd scale. No capture is drawn under about 500 px wide on a desktop. On a phone they run edge to edge. Captions go above a pair of frames, so the frames line up. Every capture has alt text that says what is on it. Never redraw a lens screen in HTML, and never show made-up numbers as a capture.
+
+### The website's page grammar
+
+- **Hero:** the destination line, the wordmark (`<h1>Margin</h1>`), one line that says what Margin does for you (`.promise`, set in the section size, at most about 18 characters a line), the lead in secondary grey, `On Even Hub (beta)` as the one primary action (it links Margin's Hub page, and says beta while the listing is a private beta), a text link to the set-up, and the lens loop beside it.
+- **Benefits** (`.benefit`): a heading that names what you get, one or two lines, and exactly one real capture. A wide benefit puts the capture beside its row-by-row explanation (the session page, the card); a `.duo` puts the text beside the capture, and `.flip` swaps the sides so the page alternates. Small print about a capture (a raised threshold, the order behind it) goes in `p.small` under the text, never on the image.
+- **Proof:** the measured table and three facts, each number from the README (`test/home.test.ts` compares the latency rows and the refusal count with README.md).
+- **Safety and privacy:** the rules as readout rows (above).
+- **The way in** (`.paths`): what you need, one row each, with its one action at the right (the Hub, the testnet key site); then the five set-up steps beside the real phone page.
+- **Questions** in two columns, then the developer path and the footer.
 
 ### The actions log (tape)
 

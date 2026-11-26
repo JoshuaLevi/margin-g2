@@ -155,7 +155,7 @@ The real captures sit on pure black (`#000`, the lens's own ground) inside an `-
 | Use amber for what you set and the one action | Use green for "connected" or red for "error" |
 | Separate with space and hairlines | Put boxes in boxes, add shadows or glows |
 | Keep one label per screen, sentence-case headings | Put mono uppercase eyebrows over every section |
-| Use the warm Night desk ground | Reuse Cue's light, warm Daylight desk look, its coral accent or its fonts |
+| Use the warm Night desk ground | Borrow a light, warm look, a coral accent or another app's fonts |
 | Keep body text at 16 px or more on the phone | Go under 12 px for anything someone must read |
 
 ## Phone page and website, side by side

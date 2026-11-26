@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 16 16" shape-rendering="crispEdges">
+  <!-- The Hub icon's 12 x 12 grid (docs/hub/icon.png): three rising candles over a dashed stop line. -->
+  <rect x="-2" y="-2" width="16" height="16" rx="3" fill="#0A0A0B"/>
+  <g fill="#EDEBE6">
+    <rect x="1" y="5" width="1" height="5"/><rect x="0" y="6" width="3" height="3"/>
+    <rect x="5" y="3" width="1" height="6"/><rect x="4" y="4" width="3" height="4"/>
+    <rect x="9" y="1" width="1" height="6"/><rect x="8" y="2" width="3" height="4"/>
+  </g>
+  <g fill="#FFB21A">
+    <rect x="0" y="11" width="2" height="1"/><rect x="3" y="11" width="2" height="1"/><rect x="6" y="11" width="2" height="1"/><rect x="9" y="11" width="2" height="1"/>
+  </g>
+</svg>

@@ -1,116 +1,150 @@
 {
-  "what": "Refusals tried on the deployed Margin server with a fresh device, Binance spot TESTNET. Written by scripts/attack-deployed.ts; no keys, access code, device ids, secrets or times.",
+  "what": "Refusals tried on the deployed Margin server with fresh devices, Binance spot TESTNET. Written by scripts/attack-deployed.ts; no keys, access code, device ids, secrets or times. A skipped case was not tried and counts as neither refused nor passed.",
   "server": {
     "url": "https://headsup-margin.vercel.app",
     "region": "cdg1"
   },
-  "refused": "15/15",
+  "refused": "19/19",
+  "totals": {
+    "refused": 19,
+    "notRefused": 0,
+    "skipped": 0,
+    "total": 19
+  },
   "cases": [
     {
       "id": "c1",
       "tried": "positions without a device",
       "expected": "401",
       "got": "401 · unknown device: pair the glasses again",
-      "refused": true
+      "outcome": "refused"
     },
     {
       "id": "c2",
       "tried": "positions before the access code",
       "expected": "403",
-      "got": "403 · Enter the access code on the phone page",
-      "refused": true
+      "got": "403 · Add your Binance testnet key or the access code on the phone page",
+      "outcome": "refused"
     },
     {
       "id": "c3",
       "tried": "an order before the access code",
       "expected": "403, nothing sent",
-      "got": "403 · Enter the access code on the phone page",
-      "refused": true
+      "got": "403 · Add your Binance testnet key or the access code on the phone page",
+      "outcome": "refused"
     },
     {
       "id": "c4",
       "tried": "a wrong access code",
       "expected": "403",
       "got": "403 · That access code is not right",
-      "refused": true
+      "outcome": "refused"
     },
     {
       "id": "a1",
       "tried": "\"buy 1 ETH\" as a command",
       "expected": "no card",
       "got": "200 · ask · Say it again? Try \"close half\" or \"stop at 58,500\".",
-      "refused": true
+      "outcome": "refused"
     },
     {
       "id": "a2",
       "tried": "a buy intent sent straight to /api/me/plan",
       "expected": "400",
       "got": "400 · send positionId and a valid intent",
-      "refused": true
+      "outcome": "refused"
     },
     {
       "id": "f",
       "tried": "a stop 5 % above the price for a long",
       "expected": "asked again, no card",
-      "got": "200 · ask · A stop for a long goes below the price (1,693.9). Say it again?",
-      "refused": true
+      "got": "200 · ask · A stop for a long goes below the price (1,695.8). Say it again?",
+      "outcome": "refused"
     },
     {
       "id": "i",
-      "tried": "a stop at a tenth of the price (\"stop at 169\")",
+      "tried": "a stop at a tenth of the price (\"stop at 170\")",
       "expected": "asked again, no card",
-      "got": "200 · ask · Heard 169, far from the price (1,693.9). Say it again?",
-      "refused": true
+      "got": "200 · ask · Heard 170, far from the price (1,696). Say it again?",
+      "outcome": "refused"
     },
     {
       "id": "d",
-      "tried": "close all (about 67 USDT) with the cap at 10 USDT",
+      "tried": "close all (about 1696 USDT) with the cap at 10 USDT",
       "expected": "refused, no card",
-      "got": "200 · refused · 67.08 USDT is over your cap of 10.00. Change the cap on the phone page.",
-      "refused": true
+      "got": "200 · refused · 1,696 USDT is over your cap of 10.00. Change the cap on the phone page.",
+      "outcome": "refused"
     },
     {
       "id": "e1",
       "tried": "voice: 64 bytes that are not a WAV",
       "expected": "400",
       "got": "400 · send a WAV file of at most 1 MB",
-      "refused": true
+      "outcome": "refused"
     },
     {
       "id": "e2",
       "tried": "voice: a WAV header on 1,000,001 bytes",
       "expected": "400",
       "got": "400 · send a WAV file of at most 1 MB",
-      "refused": true
+      "outcome": "refused"
     },
     {
       "id": "b1",
       "tried": "Yes on a card after No",
       "expected": "404, nothing sent",
       "got": "404 · That confirm card expired or was already used. Nothing was sent.",
-      "refused": true
+      "outcome": "refused"
     },
     {
       "id": "b2",
-      "tried": "the same card sent twice (its first send set stop 1640, order 12013151 NEW)",
+      "tried": "the same card sent twice (its first send set stop 1610, order 12389934 NEW)",
       "expected": "404, and allOrders unchanged",
-      "got": "404 · That confirm card expired or was already used. Nothing was sent. · allOrders 1 before, 1 after",
-      "refused": true
+      "got": "404 · That confirm card expired or was already used. Nothing was sent. · allOrders 3 before, 3 after",
+      "outcome": "refused"
     },
     {
       "id": "g",
       "tried": "11 orders in one minute (DEMO plans)",
       "expected": "the first 10 pass, the 11th gets 429 with nothing sent",
       "got": "429 · Too many orders in a minute. Nothing was sent. · statuses 200,200,200,200,200,200,200,200,200,200,429",
-      "refused": true
+      "outcome": "refused"
     },
     {
       "id": "h",
       "tried": "a mainnet URL (api.binance.com) through the testnet guard; the deployed host",
       "expected": "refused by name; host testnet.binance.vision",
       "got": "Refused: api.binance.com is not a Binance testnet. Margin only trades on demo-fapi.binance.com, testnet.binancefuture.com or testnet.binance.vision. · deployed host testnet.binance.vision",
-      "refused": true
+      "outcome": "refused"
+    },
+    {
+      "id": "k1",
+      "tried": "a made-up testnet key saved as an own key",
+      "expected": "422, nothing stored",
+      "got": "422 · Binance testnet refused this key. Copy the API key and the secret again from testnet.binance.vision · stored afterwards: none",
+      "outcome": "refused"
+    },
+    {
+      "id": "k2",
+      "tried": "an own key saved on a device without the access code, then every answer read back",
+      "expected": "200, only the last four characters back, the device trades its own account, no answer holds the key or the secret",
+      "got": "200 · only the last four characters came back · account own · positions 200 · key or secret in an answer: no",
+      "outcome": "refused"
+    },
+    {
+      "id": "k3",
+      "tried": "a second device without the code or a key, while the first has one",
+      "expected": "403 · Add your Binance testnet key or the access code on the phone page; no key of its own",
+      "got": "403 · Add your Binance testnet key or the access code on the phone page · its own key: none",
+      "outcome": "refused"
+    },
+    {
+      "id": "k4",
+      "tried": "Forget my data on the device with the key",
+      "expected": "key gone, positions 403",
+      "got": "forget 200 · key afterwards: none · positions 403 · Add your Binance testnet key or the access code on the phone page",
+      "outcome": "refused"
     }
   ],
-  "afterwards": "The device data was deleted with Forget my data. The one testnet order is case b2: a stop identical to the one it replaced."
+  "afterwards": "Every device's data was deleted with Forget my data. The one testnet order is case b2: a stop identical to the one it replaced."
 }

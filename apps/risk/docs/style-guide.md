@@ -88,13 +88,15 @@ Headings are sentence case. Uppercase is for state words only (`TESTNET`, `DEMO`
 | `.btn` | outline in `--edge`, text colour | everything else: Unlock, Try DEMO first, Leave DEMO, Remove my key, Forget my data |
 | `.btn[data-armed="true"]` | amber outline and text | a two-tap button after the first tap ("Tap again to delete") |
 
-48 px tall, 4 px radius, `touch-action: manipulation`. On the phone a button in a row grows to the full width. One primary per section; when two ways in sit side by side (own key, access code), the main path gets the primary.
+48 px tall, 4 px radius, `touch-action: manipulation`. On the phone a button in a row grows to the full width. One primary per screen where possible: on a new device the order is your own key (primary), then Try DEMO first, then the access code (secondary, only for those given one).
+
+`.linkbtn` is a text button: underlined like a link, with a 48 px hit area that does not change the line height. It is for a quiet way out inside a sentence, such as `Leave DEMO` at the end of the DEMO line.
 
 ### Status badges and status words
 
 A **badge** names the mode the page is in, and only that: `TESTNET` (`.badge`, outline) or `DEMO` (`.badge.badge-attention`, amber). Mono, uppercase, 12 px, 2 px radius, top right of the phone page. `.badge-alarm` (amber fill) and `.badge-quiet` (dashed) exist for a future mode that needs them.
 
-A connection's state is a **status word** (`.state`), right-aligned beside its name, 14 px: `OK` in the text colour, `Not set` and `Not checked` in secondary grey, `Problem` in amber 600. No pills: a row of outlined pills is the dev-tool look.
+A connection's state is a **status word** (`.state`), right-aligned beside its name, 14 px: `OK` in the text colour, `Not set`, `Not checked` and `Not needed` (DEMO) in secondary grey, `Problem` in amber 600. No pills: a row of outlined pills is the dev-tool look.
 
 ### Toggles
 
@@ -110,7 +112,7 @@ A connection's state is a **status word** (`.state`), right-aligned beside its n
 
 ### Position and risk rows
 
-`.readout` (a `dl`): the label on the left, the value right-aligned in tabular mono, and one line under it on what the value means. Value colours: `.up` for profit, `.down` for a loss or what a stop would cost, `.stop` (amber) for the distance to your own stop. Hairlines between rows. On the website it reads the session capture row by row; any future phone view of a position uses the same rows.
+`.readout` (a `dl`): the label on the left, the value right-aligned in tabular mono, and one line under it on what the value means. Value colours: `.up` for profit, `.down` for a loss or what a stop would cost, `.stop` (amber) for the distance to your own stop. Hairlines between rows. On the website it reads the session capture row by row, and the rules section uses the same grammar (`.rules`): the rule, one true value in mono (`testnet.binance.vision`, `sell only`, `cap 10,000 USDT` in amber because you set it, `1 card, 1 order`, `last 4 shown`, `virtual money`, `fixed rule`, `foreground only`), then the plain words. Any future phone view of a position uses the same rows.
 
 ### Confirm dialogs
 
@@ -121,7 +123,7 @@ Margin confirms money in two ways, and neither is a modal:
 
 ### Lens frames
 
-The real captures sit on pure black (`#000`, the lens's own ground) inside an `--edge` frame with an 8 px radius (`.lens-screen`, `.shot-screen`), so even the nearly empty quiet page reads as a screen at rest. From 900 px the hero, the session page and the card (`.shot-screen.native`) show them at their own 576 px with `image-rendering: pixelated`, so a 2x screen doubles each lens pixel cleanly; no capture is drawn under about 500 px wide on a desktop. On a phone they run edge to edge. Captions go above a pair of frames, so the frames line up. Every capture has alt text that says what is on it. Never redraw a lens screen in HTML, and never show made-up numbers as a capture.
+The real captures sit on pure black (`#000`, the lens's own ground) inside an `--edge` frame with an 8 px radius (`.lens-screen`, `.shot-screen`), so even the nearly empty quiet page reads as a screen at rest. From 900 px the hero, the session page and the card (`.shot-screen.native`) show them at their own 576 px; `image-rendering: pixelated` is used only where a capture is exactly 576 px (the card from 900 px, the rest from 1200 px), so a 2x screen doubles each lens pixel cleanly and no stroke is dropped at an odd scale. No capture is drawn under about 500 px wide on a desktop. On a phone they run edge to edge. Captions go above a pair of frames, so the frames line up. Every capture has alt text that says what is on it. Never redraw a lens screen in HTML, and never show made-up numbers as a capture.
 
 ### The actions log (tape)
 
@@ -129,7 +131,7 @@ The real captures sit on pure black (`#000`, the lens's own ground) inside an `-
 
 ## Motion
 
-- The website's hero plays one spoken stop in four real frames, five seconds each. Under the frames, the step that is on screen is lit and a 2 px amber bar fills across it over its five seconds: the loop reads as a timer, like the card's own countdown. The lens changes pages instantly, so the frames cut, with 80 ms of black between them as the lens repaints; they never fade.
+- The website's hero plays one spoken stop in four real frames, each on screen for as long as its moment needs: glance 4 s, listening 3 s, the card 7 s (reading it is the point), set 3 s (`DWELL` in `server/site-style.ts`, which writes the keyframes). Under the frames, the step that is on screen is lit and a 2 px amber bar fills across it over its time: the loop reads as a timer, like the card's own countdown. The lens changes pages instantly, so the frames cut, with 80 ms of black between them as the lens repaints; they never fade. In forced colours the bar draws in `Highlight`.
 - It pauses on hover and with the Pause control, and under `prefers-reduced-motion: reduce` it shows the first frame with its bar full and hides the control.
 - Elsewhere motion is only state: 120-160 ms colour changes on hover and press, the switch knob. Nothing moves on scroll, and all content is visible without animation.
 

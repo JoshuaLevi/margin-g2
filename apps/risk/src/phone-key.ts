@@ -111,9 +111,9 @@ export function demoSection(switchDemo: (on: boolean) => void): HTMLElement {
   return el('section', { class: 'block' }, el('h2', {}, 'DEMO'), el('p', { class: 'muted' }, 'See the whole session on made-up data first: no key, nothing sent anywhere.'), el('div', { class: 'actions' }, button))
 }
 
-/** In DEMO: the way back to the real path. */
+/** In DEMO: the way back to the real path, a quiet text button at the end of the DEMO line. */
 export function leaveDemoButton(switchDemo: (on: boolean) => void): HTMLElement {
-  const button = el('button', { class: 'btn', type: 'button' }, 'Leave DEMO')
+  const button = el('button', { class: 'linkbtn', type: 'button' }, 'Leave DEMO')
   button.addEventListener('click', () => switchDemo(false))
-  return el('div', { class: 'actions' }, button)
+  return button
 }

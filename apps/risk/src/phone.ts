@@ -19,10 +19,10 @@ function el(tag: string, attrs: Record<string, string> = {}, ...children: Child[
   return node
 }
 
-type Health = 'ok' | 'missing' | 'error' | 'unknown'
+type Health = 'ok' | 'missing' | 'error' | 'unknown' | 'unused'
 
 /** A status is a plain word; only a problem is amber (docs/style-guide.md, status words). */
-const STATE: Record<Health, string> = { ok: 'OK', missing: 'Not set', error: 'Problem', unknown: 'Not checked' }
+const STATE: Record<Health, string> = { ok: 'OK', missing: 'Not set', error: 'Problem', unknown: 'Not checked', unused: 'Not needed' }
 
 function statusRow(label: string, state: Health, detail: string): HTMLElement {
   return el('div', { class: 'status' }, el('div', { class: 'status-head' }, el('span', { class: 'status-label' }, label), el('span', { class: `state state-${state}` }, STATE[state])), detail ? el('p', { class: 'status-detail' }, detail) : null)
@@ -35,7 +35,7 @@ function setupSection(s: SetupStatus, demo: boolean): HTMLElement {
     'section',
     { class: 'block' },
     el('h2', {}, 'Connections'),
-    statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? 'missing' : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : demo ? 'not needed in DEMO: the prices are made up' : s.ownKeys.ready ? 'add your key below' : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
+    statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? (demo ? 'unused' : 'missing') : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : demo ? 'not needed in DEMO: the prices are made up' : s.ownKeys.ready ? 'add your key below' : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
     s.account === 'none' ? null : el('p', { class: 'note' }, s.account === 'own' ? `Your own testnet account (key ending in ${s.ownKey?.hint ?? '?'}).` : `The shared demo account of this ${APP_NAME} server: everyone with the access code sees it.`),
     // Only when the server runs with ENABLE_HYPERLIQUID; off by default.
     h ? statusRow('Hyperliquid (read-only)', !h.address ? 'missing' : h.ok === false ? 'error' : 'ok', h.address ? `${shortAddress(h.address)} from ${h.from === 'phone' ? 'this page' : 'the server'}${h.message ? ` · ${h.message}` : ''}` : 'add an address below') : null,
@@ -174,8 +174,7 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
     { class: 'top' },
     el('div', { class: 'top-row' }, el('h1', {}, APP_NAME), demo ? el('span', { class: 'badge badge-attention' }, 'DEMO') : el('span', { class: 'badge' }, 'TESTNET')),
     el('p', { class: 'muted' }, 'A trading session on the glasses · Binance spot TESTNET'),
-    demo ? el('p', { class: 'notice' }, 'DEMO mode: the lens shows made-up positions, nothing is sent anywhere.') : null,
-    demo && switchDemo ? leaveDemoButton(switchDemo) : null,
+    demo ? el('p', { class: 'notice' }, 'DEMO mode: the lens shows made-up positions, nothing is sent anywhere.', switchDemo ? ' ' : null, switchDemo ? leaveDemoButton(switchDemo) : null) : null,
   )
   const setupBox = el('div', {}, el('section', { class: 'block' }, el('p', { class: 'muted' }, 'Checking connections...')))
   const actionsBox = el('div', {})
@@ -210,7 +209,8 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
         formShown = false
         if (!gate) gate = accessSection(a, () => void loadSetup().then(loadActions))
         gate.show(access)
-        const parts = access.ready ? [keyBox, gate.node, ...(demoBox ? [demoBox] : [])] : [gate.node]
+        // Most people bring a key; DEMO is the quick look; the code is only for those who were given one.
+        const parts = access.ready ? [keyBox, ...(demoBox ? [demoBox] : []), gate.node] : [gate.node]
         if (parts.some((p) => !setupBox.contains(p))) setupBox.replaceChildren(...parts)
         return
       }

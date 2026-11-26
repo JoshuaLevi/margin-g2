@@ -10,8 +10,11 @@ body { font-size: var(--t-body); }
 .top-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .top h1 { font-size: 1.75rem; letter-spacing: -0.02em; }
 .top p { margin-top: var(--s-2); }
-.top .actions { margin-top: var(--s-4); }
-.notice { margin-top: var(--s-3); padding-left: var(--s-3); border-left: 2px solid var(--amber); }
+.top .notice { margin-top: var(--s-3); }
+/* A text button: underlined like a link, with a hit area taller than its line. */
+.linkbtn { display: inline-block; margin: -12px 0; padding: 12px 0; border: 0; background: none; color: var(--text); font-family: var(--font-sans); font-size: inherit; line-height: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 0.2em; cursor: pointer; touch-action: manipulation; }
+.linkbtn:hover { text-decoration-color: var(--amber); }
+.linkbtn:focus-visible { outline: var(--focus); outline-offset: 2px; }
 .block { border-top: 1px solid var(--rule); padding: var(--s-6) 0; }
 .block h2 { font-size: 1.375rem; letter-spacing: -0.01em; margin-bottom: var(--s-4); }
 .block .field-label { font-size: var(--t-small); }

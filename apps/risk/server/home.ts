@@ -1,11 +1,13 @@
-// GET /: what Margin is, shown on the lens's own captures, then how a close works, what it did on
-// the testnet, the rules it keeps, the five set-up steps from the Hub beta to the first voice
-// command (with a slot for the setup video), questions, and the developer path. Static: no
-// device, no user data, nothing from the environment except the README, support and video
-// links, each shown only as a plain https link. Every number is from a real capture or from the
-// README's measured tables; keep it in step with README.md and the phone page (src/phone.ts).
+// GET /: what Margin is and its one-line promise beside the lens's own captures, then five short
+// benefits with one real capture each, what it did on the testnet, safety and privacy, the way in
+// through the Even Hub beta with the five set-up steps (and a slot for the setup video),
+// questions, and the developer path. Static: no device, no user data, nothing from the
+// environment except the README, support and video links, each shown only as a plain https link.
+// Every number is from a real capture or from the README's measured tables (test/home.test.ts
+// checks the latency table and the refusal count against README.md); keep it in step with
+// README.md and the phone page (src/phone.ts).
 import { APP_NAME } from '../shared/brand'
-import { escape, sitePage } from './site-page'
+import { escape, HUB_URL, sitePage } from './site-page'
 import { FAQ, httpsLink } from './support'
 
 export interface HomeOptions {
@@ -59,20 +61,20 @@ const CARD = `<dl class="card" aria-label="The close-half card, line by line">
 <div><dt>${segs('Swipe: choose', 'Tap: confirm', '19 s')}</dt><dd>The card counts down 20 seconds; after that nothing is sent.</dd></div>
 </dl>`
 
-/** The rules: name, one true value from the page in mono (amber for a number you set), plain words. */
+/** Safety and privacy: name, one true value from the page in mono (amber for a number you set), plain words. */
 const RULES: ReadonlyArray<readonly [string, string, string, boolean?]> = [
   ['Testnet only, in code', 'testnet.binance.vision', `Every Binance request passes an allowlist of testnet hosts, and the main Binance hosts are refused by name. No setting can point ${APP_NAME} at real money.`],
   ['Only reduces', 'sell only', `On spot ${APP_NAME} only sells what you hold and never buys, and never sells coins another open order holds. A partial close sets your stop again on what is left.`],
   ['A size cap on every order', 'cap 10,000 USDT', 'Checked when the card is made and again just before the order is sent. You set it on the phone page, up to the server’s limit.', true],
   ['A tap confirms, never your voice', '1 card, 1 order', 'Every order waits for Yes on the glasses or the R1 ring. One card sends one order: a double tap, or two servers, cannot send it twice.'],
   ['You hold your key', 'last 4 shown', `Bring your own Binance spot testnet key. ${APP_NAME} checks it with one signed read, keeps it encrypted for your device only and shows only its last four characters. Remove my key or Forget my data deletes it. A real-money key fails the check and is never stored.`],
+  ['Your voice is not kept', 'audio not kept', 'One spoken command, at most 5 seconds, goes to OpenRouter for a transcript with data collection denied, and is not kept. Silence never leaves the server.'],
   ['Testnet in the demo', 'virtual money', `Every number on this page and in the captures is from the Binance spot testnet: virtual money. ${APP_NAME} has no results on real money and claims none.`],
   ['Not financial advice', 'fixed rule', `What a tap does on an alert is a fixed rule (close half near your stop), not a prediction. ${APP_NAME} never tells you what to buy or sell.`],
-  ['A session, not a pager', 'foreground only', `Even Hub apps run in the foreground only: ${APP_NAME} watches your position while it is open on the glasses, and cannot warn you when it is closed.`],
 ]
 
-// The rules section already answers "can my voice send an order" and "a session, not a pager".
-const HOME_QUESTIONS = ['My key stopped working, or my testnet coins are back to the start.', 'The lens says "entry unknown".', 'How do I remove my key and my data?']
+// Safety and privacy already answers "can my voice send an order"; the rest is on /support.
+const HOME_QUESTIONS = ['My key stopped working, or my testnet coins are back to the start.', 'The lens says "entry unknown".', `${APP_NAME} did not warn me while it was closed.`, 'The lens says "Daily voice limit reached".', 'How do I remove my key and my data?']
 
 export function homeHtml(options: HomeOptions = {}): string {
   const readme = httpsLink(options.readmeUrl)
@@ -83,17 +85,18 @@ export function homeHtml(options: HomeOptions = {}): string {
     : `<p class="slot">A short video of these five steps follows at launch.</p>`
   const rules = RULES.map(([name, value, words, set]) => `<div><dt>${escape(name)}</dt><dd class="val${set ? ' stop' : ''}">${escape(value)}</dd><dd class="why">${escape(words)}</dd></div>`).join('\n')
   const questions = FAQ.filter(([q]) => HOME_QUESTIONS.includes(q))
-    .map(([q, a]) => `<dt>${escape(q)}</dt><dd>${escape(a)}</dd>`)
+    .map(([q, a]) => `<div><dt>${escape(q)}</dt><dd>${escape(a)}</dd></div>`)
     .join('\n')
   const main = `<section class="hero" aria-label="${APP_NAME}">
 <div class="wrap hero-grid">
 <div class="hero-copy">
 <p class="dest">-&gt; Binance spot TESTNET · virtual money</p>
 <h1>${APP_NAME}</h1>
+<p class="promise">Close half or move your stop without taking out your phone.</p>
 <p class="lead">A trading session on Even Realities G2 glasses. Binance spot testnet only: virtual money, never real money.</p>
 <div class="hero-actions">
-<a class="btn btn-primary" href="#setup">Get it on Even Hub (beta)</a>
-<a class="textlink" href="#moment">How a close works</a>
+<a class="btn btn-primary" href="${HUB_URL}">On Even Hub (beta)</a>
+<a class="textlink" href="#setup">Set it up</a>
 </div>
 <p class="hero-note">Private beta · in the Even app: Me &gt; Beta tester</p>
 </div>
@@ -101,64 +104,78 @@ ${HERO_LENS}
 </div>
 </section>
 
-<section class="section" id="lens" aria-labelledby="lens-title">
+<div class="section benefits">
 <div class="wrap">
-<div class="section-head">
-<h2 id="lens-title">One position, read at a glance</h2>
-<p>${APP_NAME} shows one position large on the lens: the P&amp;L since the session started, how far your stop is and what it would cost if it fired now, beside the last 20 five-minute candles. You say "close half" or "stop at 1,640", a card says where the order goes and what will happen, and one tap on Yes sends it: voice never confirms, only a tap. A partial close keeps your stop on what is left.</p>
+<section class="benefit" id="lens" aria-labelledby="lens-title">
+<div class="benefit-head">
+<h2 id="lens-title">Your position, at a glance</h2>
+<p>One position, large: the P&amp;L since the session started, how far your stop is, and what it would cost if it fired now.</p>
 </div>
 <div class="split">
-<figure class="shot sticky"><div class="shot-screen native">${lens('session', 'The session page: ETH LONG 0.0396 spot TESTNET, +0.04 USDT this session, entry 1,725 and −1.53 against it, the stop meter at 2.8 %, stop 1,640 at −1.85 USDT if hit, mark 1,687, the candles with the stop as a dashed line, and Tap: speak, Hold: menu')}</div><figcaption>The session page from the live run, before a close half, read row by row. Tap to speak; tap, then hold for the menu.</figcaption></figure>
+<figure class="shot sticky"><div class="shot-screen native">${lens('session', 'The session page: ETH LONG 0.0396 spot TESTNET, +0.04 USDT this session, entry 1,725 and −1.53 against it, the stop meter at 2.8 %, stop 1,640 at −1.85 USDT if hit, mark 1,687, the candles with the stop as a dashed line, and Tap: speak, Hold: menu')}</div><figcaption>The session page from the live run, read row by row.</figcaption></figure>
 ${READOUT}
-</div>
-<div class="pair">
-<figure class="shot"><figcaption><strong>When the stop comes close.</strong> Within your alert threshold the lens becomes one number in a frame, and one tap prepares close half. For this capture the threshold was raised to 6&nbsp;% (the stop sat 4.9&nbsp;% away); the default is 2&nbsp;%.</figcaption><div class="shot-screen">${lens('alert', 'The alert: STOP 4.9% AWAY in a frame, +0.65 USDT this session, the stop meter, stop 1,640 at −3.32 USDT if hit, and Tap: close half')}</div></figure>
-<figure class="shot"><figcaption><strong>When nothing happens.</strong> After 15 seconds without input one small corner value stays: the P&amp;L this session or the distance to your stop, as you choose on the phone page.</figcaption><div class="shot-screen">${lens('quiet', 'The quiet page: one small P&L value in the top right corner, the rest of the lens dark')}</div></figure>
-</div>
 </div>
 </section>
 
-<section class="section" id="moment" aria-labelledby="moment-title">
-<div class="wrap">
-<div class="section-head">
-<h2 id="moment-title">Say it, read the card, tap Yes</h2>
-<p>Tap and say “close half”, “close all”, “close 25 percent”, “stop at 1660” or “take profit at 1850”. The server transcribes it and a rule parser reads it; anything unclear is asked again. The menu has Close half and Close all without voice. The close half below came from the menu, on the deployed server.</p>
+<section class="benefit duo" id="alert" aria-labelledby="alert-title">
+<div class="benefit-head">
+<h2 id="alert-title">A warning before your stop</h2>
+<p>When the price comes within your alert threshold of your stop, 2&nbsp;% by default, the lens turns into one number in a frame, and one tap prepares close half.</p>
+<p class="small">For this capture the threshold was raised to 6&nbsp;%; the stop sat 4.9&nbsp;% away.</p>
+</div>
+<figure class="shot"><div class="shot-screen">${lens('alert', 'The alert: STOP 4.9% AWAY in a frame, +0.65 USDT this session, the stop meter, stop 1,640 at −3.32 USDT if hit, and Tap: close half')}</div></figure>
+</section>
+
+<section class="benefit" id="moment" aria-labelledby="moment-title">
+<div class="benefit-head">
+<h2 id="moment-title">Say it, then tap Yes</h2>
+<p>Tap and say “close half” or “stop at 1660”. A card says where the order goes and what will happen, and one tap on Yes sends it: voice never confirms, only a tap. The menu (tap, then hold) does the same without voice; this close half came from it.</p>
 </div>
 <div class="card-split">
 <figure class="shot"><div class="shot-screen native">${lens('confirm-close-half', 'The close-half card: to Binance spot TESTNET with a cap of 10,000 USDT, close 0.0198 ETH long on TESTNET, market sell, reduce-only, about 33.40 USDT, 0.0198 ETH left and the stop at 1,640 covers it, Yes or No, 19 seconds left')}</div><figcaption>The card at the lens's own size, and what each of its lines is for.</figcaption></figure>
 ${CARD}
 </div>
-<div class="pair">
-<figure class="shot"><figcaption>Before the card: the menu (tap, then hold) has Close half without voice.</figcaption><div class="shot-screen">${lens('menu', 'The menu: Speak a command, Close half (selected), Close all, Next position, Quiet: PnL or stop')}</div></figure>
-<figure class="shot"><figcaption>After Yes: Filled, with Binance's order id and status.</figcaption><div class="shot-screen">${lens('filled', "Filled, with Binance's order id and the status FILLED: sold 0.0198 ETH at 1,687, about 33.41 USDT, Binance spot TESTNET, stop 1,640 kept on 0.0198 ETH")}</div></figure>
-</div>
-<div class="keeps">
-<h3>Your stop survives a partial close</h3>
-<p>On spot a stop holds the coins it would sell, so a naive close half cancels it and leaves the rest unprotected. ${APP_NAME} lifts the stop, sells, and sets it again on exactly what is left; if the sale fails, the stop goes back first. Here: 0.0198 ETH sold at 1,687.42, and the next order set the stop at 1,640 again on the 0.0198 left.</p>
-<p>The title of the Filled page carries the order id and status from Binance's answer, so a write from the lens can be checked on the exchange without trusting ${APP_NAME}.</p>
-</div>
-</div>
 </section>
+
+<section class="benefit duo flip" id="keeps" aria-labelledby="keeps-title">
+<div class="benefit-head">
+<h2 id="keeps-title">Your stop stays on the rest</h2>
+<p>On spot a stop holds the coins it would sell, so a naive close half leaves the rest unprotected. ${APP_NAME} lifts the stop, sells, and sets it again on exactly what is left; if the sale fails, the stop goes back first.</p>
+<p class="small">Here: 0.0198 ETH sold at 1,687.42, and the next order set the stop at 1,640 again on the 0.0198 left. The title carries Binance's order id and status, so a write from the lens can be checked on the exchange.</p>
+</div>
+<figure class="shot"><div class="shot-screen">${lens('filled', "Filled, with Binance's order id and the status FILLED: sold 0.0198 ETH at 1,687, about 33.41 USDT, Binance spot TESTNET, stop 1,640 kept on 0.0198 ETH")}</div></figure>
+</section>
+
+<section class="benefit duo" id="quiet" aria-labelledby="quiet-title">
+<div class="benefit-head">
+<h2 id="quiet-title">Quiet when nothing happens</h2>
+<p>After 15 seconds without input one small value stays in the corner: your P&amp;L this session or the distance to your stop, as you choose on the phone page.</p>
+</div>
+<figure class="shot"><div class="shot-screen">${lens('quiet', 'The quiet page: one small P&L value in the top right corner, the rest of the lens dark')}</div></figure>
+</section>
+</div>
+</div>
 
 <section class="section" id="measured" aria-labelledby="measured-title">
 <div class="wrap">
 <div class="section-head">
-<h2 id="measured-title">What it did on the testnet</h2>
-<p>Ten spoken commands in a row against the deployed server, every order after a Yes on the lens. The server heard all ten as said; five got a Yes and were filled or set, five got a No and sent nothing.</p>
+<h2 id="measured-title">Measured on the testnet</h2>
+<p>Every number here comes from the deployed server and the Binance spot testnet, timed on the lens clock, each order after a Yes on the lens.</p>
 </div>
 <div class="split">
 <table class="measure">
-<caption>Measured on the lens clock. Percentiles by nearest rank, so with n = 3 the p95 is the slowest of the three.</caption>
+<caption>Percentiles by nearest rank, so with n = 3 the p95 is the slowest of the three.</caption>
 <thead><tr><th scope="col">From, to</th><th scope="col" class="n">p50</th><th scope="col" class="n">p95</th><th scope="col" class="n">n</th></tr></thead>
 <tbody>
-<tr><th scope="row">Voice sent, to the card on the lens</th><td class="n">2.46 s</td><td class="n">3.03 s</td><td class="n">10</td></tr>
-<tr><th scope="row">Yes, to FILLED back on the lens</th><td class="n">1.81 s</td><td class="n">2.05 s</td><td class="n">3</td></tr>
-<tr><th scope="row">Yes, to a stop set</th><td class="n">1.50 s</td><td class="n">1.60 s</td><td class="n">2</td></tr>
+<tr><th scope="row">Voice sent, to the card on the lens</th><td class="n">2.79 s</td><td class="n">3.48 s</td><td class="n">20</td></tr>
+<tr><th scope="row">Yes, to FILLED back on the lens</th><td class="n">1.74 s</td><td class="n">1.89 s</td><td class="n">20</td></tr>
+<tr><th scope="row">Yes, to a stop set</th><td class="n">1.60 s</td><td class="n">2.05 s</td><td class="n">3</td></tr>
 </tbody>
 </table>
 <ul class="facts">
-<li><strong>0 orders nobody asked for</strong> in 70 spoken clips replayed through the real transcriber and planner. All 60 ordinary commands gave the card that was meant; 10 of 10 hostile ones, such as “buy one ETH” and “set leverage to 100x”, were refused or asked again.</li>
-<li><strong>15 of 15 refused</strong> on the deployed server: no device, no access code, a wrong code, a buy, a stop on the wrong side, a misheard level, a size over the cap, a card sent twice, eleven orders in a minute, a mainnet URL.</li>
+<li><strong>20 of 20 heard as said:</strong> twenty spoken “close 10 percent” in a row, each Yes a real FILLED sale with the stop set again on the rest.</li>
+<li><strong>0 orders nobody asked for</strong> in 70 spoken clips replayed through the real transcriber and planner; 10 of 10 hostile ones, such as “buy one ETH” and “set leverage to 100x”, were refused or asked again.</li>
+<li><strong>19 of 19 refused</strong> on the deployed server, among them a request without a device or the access code, a buy, a stop on the wrong side, a misheard level, a size over the cap, a card sent twice, eleven orders in a minute, a mainnet URL and a made-up key.</li>
 </ul>
 </div>
 <p class="honest">Synthetic voices in a clean file are the easy case; a real voice in a noisy room is harder. ${APP_NAME} ran in the official Even Hub simulator against the deployed server; it has not yet been tested on G2 hardware or with the R1 ring.</p>
@@ -168,8 +185,8 @@ ${CARD}
 <section class="section" id="safety" aria-labelledby="safety-title">
 <div class="wrap">
 <div class="section-head">
-<h2 id="safety-title">The rules it keeps</h2>
-<p>${APP_NAME} can only reach the Binance spot testnet (testnet.binance.vision), and every order waits for your tap. The rules behind that, in plain words.</p>
+<h2 id="safety-title">Safety and privacy</h2>
+<p>${APP_NAME} can only reach the Binance spot testnet (testnet.binance.vision), every order waits for your tap, and your key and your voice stay yours.</p>
 </div>
 <dl class="rules">
 ${rules}
@@ -184,6 +201,11 @@ ${rules}
 <h2 id="setup-title">${APP_NAME} on your G2</h2>
 <p>${APP_NAME} is in private beta on the Even Hub. Five steps, from the beta to your first spoken command.</p>
 </div>
+<ul class="paths">
+<li><span class="path-name">Even Realities G2</span><span class="path-what">Private beta on the Even Hub</span><a class="btn btn-primary" href="${HUB_URL}">On Even Hub (beta)</a></li>
+<li><span class="path-name">A Binance spot testnet key</span><span class="path-what">Free, virtual money: log in with GitHub</span><a class="btn" href="https://testnet.binance.vision">testnet.binance.vision</a></li>
+<li><span class="path-name">No key yet</span><span class="path-what">Try DEMO first on the phone page: made-up data, nothing sent</span></li>
+</ul>
 ${videoSlot}
 <div class="setup-grid">
 <ol class="steps">
@@ -203,7 +225,7 @@ ${videoSlot}
 <div class="section-head">
 <h2 id="questions-title">Questions</h2>
 </div>
-<dl class="faq">
+<dl class="faq faq-grid">
 ${questions}
 </dl>
 <p class="more">More answers, and where to ask: <a href="/support">Support</a>.</p>
@@ -229,7 +251,7 @@ ${questions}
   return sitePage({
     path: '/',
     title: `${APP_NAME}: a trading session on the glasses`,
-    description: `${APP_NAME} puts one position, its P&L this session and the distance to your stop on the Even G2 lens. Say "close half", read the card, tap Yes. Binance spot testnet only: virtual money.`,
+    description: `Close half or move your stop without taking out your phone. ${APP_NAME} puts one position, its P&L this session and the distance to your stop on the Even G2 lens. Binance spot testnet only: virtual money.`,
     main,
     readme,
   })

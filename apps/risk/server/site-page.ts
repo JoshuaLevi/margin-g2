@@ -12,6 +12,9 @@ export const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 
 /** Where the social card lives: og:image needs an absolute URL (the deployed server, also in app.json). */
 export const PUBLIC_ORIGIN = 'https://headsup-margin.vercel.app'
 
+/** Margin's page on the Even Hub (docs/hub-listing.md). Labelled beta while the listing is a private beta. */
+export const HUB_URL = 'https://hub.evenrealities.com/landing?package_id=ai.forgewise.margin'
+
 export const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** The three icon bars and the dashed stop of the Hub icon, inline so the header costs no request. */
@@ -50,6 +53,7 @@ function footer(path: PageOptions['path'], readme: string | null | undefined): s
 <p class="muted">A trading session on the Even G2 lens. Binance spot testnet only: virtual money. Not financial advice.</p>
 </div>
 <ul class="foot-links">
+<li><a href="${HUB_URL}">On Even Hub (beta)</a></li>
 <li><a href="${home}#setup">Set it up</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy and safety</a></li>

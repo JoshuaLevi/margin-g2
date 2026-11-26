@@ -70,7 +70,9 @@ code { font-size: var(--t-small); }
 @media (min-width: 900px) { .hero { padding-top: var(--s-8); } .hero-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: var(--s-7); align-items: start; } }
 .dest { font: 500 var(--t-small)/1.4 var(--font-mono); color: var(--amber); }
 .hero h1 { margin-top: var(--s-3); font-size: var(--t-h1); line-height: 0.95; letter-spacing: -0.04em; }
-.hero .lead { margin-top: var(--s-5); font-size: var(--t-lead); line-height: 1.45; max-width: 32ch; }
+/* The promise: one line, the second thing you read after the name. */
+.promise { margin-top: var(--s-5); font-size: var(--t-h2-site); font-weight: 600; line-height: 1.12; letter-spacing: -0.02em; max-width: 18ch; text-wrap: balance; }
+.hero .lead { margin-top: var(--s-4); color: var(--text-2); max-width: 40ch; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); margin-top: var(--s-6); }
 .hero-note { margin-top: var(--s-3); font: 400 var(--t-small)/1.5 var(--font-mono); color: var(--text-2); }
 .textlink { color: var(--text); font-weight: 600; }
@@ -85,8 +87,8 @@ code { font-size: var(--t-small); }
 /* On a phone the captures run edge to edge: every lens pixel counts at 390 px. */
 @media (max-width: 599px) {
   .lens-screen, .shot-screen { margin-inline: calc(var(--gutter) * -1); border-radius: 0; border-inline: 0; padding: var(--s-2); }
-  /* The glance section ends on the quiet capture: its bottom edge is the next section's rule. */
-  #lens { padding-bottom: 0; } #lens .pair .shot:last-child .shot-screen { border-bottom: 0; }
+  /* The benefits end on the quiet capture: its bottom edge is the next section's rule. */
+  .benefits { padding-bottom: 0; } .benefits .benefit:last-child .shot-screen { border-bottom: 0; }
 }
 .lens-screen img + img { opacity: 0; }
 .lens-steps { list-style: none; padding: 0; margin: var(--s-3) 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-3); counter-reset: step; }
@@ -127,8 +129,20 @@ ${LOOP}
 .shot figcaption { margin-top: var(--s-3); max-width: 60ch; color: var(--text-2); font-size: var(--t-small); }
 .shot figcaption:first-child { margin: 0 0 var(--s-3); }
 .shot figcaption strong { color: var(--text); font-weight: 600; }
-.pair { display: grid; gap: var(--s-6); margin-top: var(--s-7); }
-@media (min-width: 700px) { .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5); align-items: end; } }
+/* Benefits: a heading, one or two lines, and one real capture. Wide ones put the capture and its
+   explanation side by side under the text; a duo sets text and capture side by side, and flip
+   swaps the sides, so the page alternates. */
+.benefit + .benefit { margin-top: var(--s-9); }
+.benefit-head { max-width: 52ch; }
+.benefit-head p { margin-top: var(--s-4); color: var(--text-2); }
+.benefit-head p.small { margin-top: var(--s-3); font-size: var(--t-small); }
+.benefit.duo { display: grid; gap: var(--s-5); }
+@media (min-width: 900px) {
+  .benefit.duo { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: var(--s-7); align-items: center; }
+  .benefit.duo.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .benefit.duo.flip > .benefit-head { order: 2; }
+  .benefit.duo .shot-screen { padding: var(--s-5); }
+}
 
 /* Position and risk rows: a label, a tabular value, and what it means. */
 .readout { margin: 0; }
@@ -152,10 +166,6 @@ ${LOOP}
 .card dt .seg { display: inline-block; max-width: 100%; }
 .card dd { margin: 0; color: var(--text-2); font-size: var(--t-small); }
 .card .yes { color: var(--amber); }
-.keeps { margin-top: var(--s-7); display: grid; gap: var(--s-4) var(--s-7); }
-@media (min-width: 900px) { .keeps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .keeps h3 { grid-column: 1 / -1; } }
-.keeps h3 { font-size: var(--t-lead); }
-.keeps p { color: var(--text-2); max-width: 60ch; }
 
 /* Measured: a plain table of real numbers, right-aligned and tabular. */
 .measure { width: 100%; border-collapse: collapse; margin-top: var(--s-6); font-size: var(--t-small); }
@@ -181,6 +191,20 @@ ${LOOP}
 .rules .why { grid-column: 1 / -1; margin-top: var(--s-2); color: var(--text-2); }
 .more { margin-top: var(--s-6); }
 
+/* The way in: what you need, in rows, each with its one action. */
+.paths { list-style: none; padding: 0; margin: var(--s-6) 0 0; max-width: 960px; }
+.paths li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-1) var(--s-5); align-items: center; padding: var(--s-4) 0; border-top: 1px solid var(--rule); }
+.paths li:last-child { border-bottom: 1px solid var(--rule); }
+.path-name { font-weight: 600; }
+.path-what { color: var(--text-2); }
+.paths .btn { justify-self: start; margin-top: var(--s-2); }
+/* From 700 px the rows share one grid (subgrid), so the actions line up however long their labels are. */
+@media (min-width: 700px) {
+  .paths { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(200px, auto); }
+  .paths li { grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 72px; }
+  .paths .btn { justify-self: stretch; margin-top: 0; white-space: nowrap; }
+}
+
 /* Set up: five numbered steps beside the real phone page. */
 .slot { margin-top: var(--s-4); color: var(--text-2); max-width: 64ch; }
 ol.steps { list-style: none; padding: 0; margin: var(--s-6) 0 0; counter-reset: step; max-width: 72ch; }
@@ -200,6 +224,11 @@ ol.steps em { font-style: normal; color: var(--text); }
 .faq dt { font-weight: 600; padding-top: var(--s-5); border-top: 1px solid var(--rule); }
 .faq dt:first-child { border-top: 0; padding-top: 0; }
 .faq dd { margin: var(--s-2) 0 0; padding-bottom: var(--s-5); color: var(--text-2); }
+/* On the home page the questions sit in two columns, each in its own group. */
+.faq-grid { max-width: none; display: grid; gap: 0 var(--s-7); }
+@media (min-width: 900px) { .faq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.faq-grid > div { border-top: 1px solid var(--rule); padding-top: var(--s-5); }
+.faq-grid dt { border-top: 0; padding-top: 0; }
 .dev { max-width: 72ch; }
 .dev p, .dev ol { margin-top: var(--s-4); }
 .dev ol { padding-left: 1.5em; }

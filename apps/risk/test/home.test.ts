@@ -30,7 +30,15 @@ describe('home page', () => {
     expect(html).not.toMatch(/hyperliquid/i)
     expect(html).not.toMatch(/20\d\d/)
     // The hero action names the beta honestly; the safety section says testnet, keys and no advice.
-    for (const words of ['Get it on Even Hub (beta)', 'Not financial advice', 'You hold your key', 'Testnet in the demo', 'has not yet been tested on G2 hardware']) expect(html, words).toContain(words)
+    for (const words of ['On Even Hub (beta)</a>', 'href="https://hub.evenrealities.com/landing?package_id=ai.forgewise.margin"', 'Not financial advice', 'You hold your key', 'Testnet in the demo', 'has not yet been tested on G2 hardware']) expect(html, words).toContain(words)
+    // The measured numbers are the README's: each latency row's p50, p95 and n, and the refusal count.
+    const readme = readFileSync(resolve(APP, 'README.md'), 'utf8')
+    const latency = [...readme.matchAll(/^\| (Voice to card|Yes to FILLED|Yes to a stop set)[^|]*\| ([\d.]+ s) \| ([\d.]+ s) \| (\d+) \|$/gm)]
+    expect(latency.map((m) => m[1])).toEqual(['Voice to card', 'Yes to FILLED', 'Yes to a stop set'])
+    for (const [row, , p50, p95, n] of latency) expect(html, row).toMatch(new RegExp(`<td class="n">${p50}</td><td class="n">${p95}</td><td class="n">${n}</td>`))
+    const refused = /Tried on the deployed server: (\d+)\/(\d+) refused/.exec(readme)
+    expect(refused, 'the README names the refusal count').not.toBeNull()
+    expect(html).toContain(`${refused![1]} of ${refused![2]} refused`)
     // Every image on the page is one the server serves, with a text alternative.
     const images = [...html.matchAll(/<img src="([^"]+)"[^>]*alt="([^"]*)"/g)]
     expect(images.length).toBeGreaterThanOrEqual(10)

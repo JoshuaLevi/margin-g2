@@ -95,8 +95,8 @@ export function homeHtml(options: HomeOptions = {}): string {
 <p class="promise">Close half or move your stop without taking out your phone.</p>
 <p class="lead">A trading session on Even Realities G2 glasses. Binance spot testnet only: virtual money, never real money.</p>
 <div class="hero-actions">
-<a class="btn btn-primary" href="${HUB_URL}">On Even Hub (beta)</a>
-<a class="textlink" href="#setup">Set it up</a>
+<a class="btn btn-primary" href="#setup">Set it up</a>
+<a class="textlink" href="${HUB_URL}">On Even Hub (beta)</a>
 </div>
 <p class="hero-note">Private beta · in the Even app: Me &gt; Beta tester</p>
 </div>

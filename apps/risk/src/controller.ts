@@ -187,9 +187,17 @@ export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> 
           .then((a) => a.post<{ ok: true; result: ExecResult }>(withDemo('/api/me/orders', demo), { planId: effect.planId }))
           .then(
             (r) => {
-              const kept = r.result.kind === 'filled' ? r.result.protection.map((p) => `${p.kind}:${p.stopPrice}:${p.quantity}:${p.ok ? 'kept' : 'LOST'}`).join(',') : ''
-              log.info(`order=${r.result.kind}${kept ? ` protection=${kept}` : ''}`)
-              step(machine.onExecuted(state, { ok: true, result: r.result }, deps.now()))
+              // An answer without a result (a 2xx whose body could not be read, seen under heavy
+              // load) says nothing about the order: never claim it, never stay on Sending.
+              const result = r && typeof r === 'object' ? r.result : undefined
+              if (!result || typeof result !== 'object' || typeof result.kind !== 'string') {
+                log.info('order=unknown (an answer without a result)')
+                step(machine.onExecuted(state, { ok: false, message: machine.MAYBE_SENT, unknown: true }, deps.now()))
+                return
+              }
+              const kept = result.kind === 'filled' ? (result.protection ?? []).map((p) => `${p.kind}:${p.stopPrice}:${p.quantity}:${p.ok ? 'kept' : 'LOST'}`).join(',') : ''
+              log.info(`order=${result.kind}${kept ? ` protection=${kept}` : ''}`)
+              step(machine.onExecuted(state, { ok: true, result }, deps.now()))
             },
             (error: unknown) => {
               log.info(`order=failed ${message(error)}`)
@@ -199,6 +207,11 @@ export async function createMarginApp(deps: ControllerDeps): Promise<MarginApp> 
               step(machine.onExecuted(state, { ok: false, message: lost ? machine.MAYBE_SENT : message(error), unknown }, deps.now()))
             },
           )
+          .catch((error: unknown) => {
+            // Anything that throws while handling the answer: the order may have gone through.
+            log.info(`order=unknown ${message(error)}`)
+            step(machine.onExecuted(state, { ok: false, message: machine.MAYBE_SENT, unknown: true }, deps.now()))
+          })
           .finally(deps.requestRender)
         return
       case 'cancelPlan':

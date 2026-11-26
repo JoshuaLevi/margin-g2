@@ -5,7 +5,7 @@ import { createMarginApp } from '../src/controller'
 import type { Interpretation } from '../shared/types'
 import { planView, position, response, T0 } from './lens-helpers'
 
-function harness(options: { demo: boolean; interpretation?: Interpretation; micOk?: boolean }) {
+function harness(options: { demo: boolean; interpretation?: Interpretation; micOk?: boolean; orderAnswer?: unknown }) {
   let clock = T0
   const timers: Array<{ at: number; fn: () => void }> = []
   const calls: Array<{ method: string; path: string; body?: unknown }> = []
@@ -17,6 +17,7 @@ function harness(options: { demo: boolean; interpretation?: Interpretation; micO
     post: async <T>(path: string, body?: unknown) => {
       calls.push({ method: 'POST', path, body })
       if (path.startsWith('/api/me/command') || path.startsWith('/api/me/plan')) return (options.interpretation ?? { kind: 'plan', heard: null, plan: planView({ expiresAt: clock + 20_000 }) }) as T
+      if (path.startsWith('/api/me/orders') && 'orderAnswer' in options) return options.orderAnswer as T
       if (path.startsWith('/api/me/orders')) return { ok: true, result: { kind: 'filled', side: 'SELL', quantity: '0.075', symbol: 'BTC', avgPrice: 60_100, notional: 4_507.5, quote: 'USDT', venueLabel: 'Binance DEMO', protection: [] } } as T
       return { ok: true } as T
     },
@@ -91,6 +92,24 @@ describe('controller', () => {
     expect(h.calls.find((c) => c.path.startsWith('/api/me/orders'))).toMatchObject({ path: '/api/me/orders?demo=1', body: { planId: 'p1' } })
     expect(app.screen(h.now()).name).toBe('done')
     expect(h.log.info).toHaveBeenCalledWith('order=filled')
+  })
+
+  it('an order answer without a result never leaves the lens on Sending: it says the order may have gone through', async () => {
+    // Seen under heavy load: a 2xx whose body could not be read reaches the lens as {}.
+    for (const answer of [{}, { ok: true }, null]) {
+      const h = harness({ demo: true, orderAnswer: answer })
+      const app = await h.app
+      app.onGesture({ type: 'menu', itemId: 1 }, h.now())
+      await h.advance(2_500)
+      await h.advance(800)
+      app.onGesture({ type: 'tap' }, h.now())
+      await h.flush()
+      await h.flush()
+      const screen = app.screen(h.now())
+      expect(screen.name).not.toBe('confirm-sending')
+      expect(JSON.stringify(screen)).toContain('may have gone through')
+      expect(h.log.info).toHaveBeenCalledWith(expect.stringMatching(/^order=unknown/))
+    }
   })
 
   it('real voice: records the glasses mic, uploads WAV on tap, shows the card', async () => {

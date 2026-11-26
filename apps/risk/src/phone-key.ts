@@ -25,21 +25,23 @@ function el(tag: string, attrs: Record<string, string> = {}, ...children: Child[
   return node
 }
 
-const secretField = (id: string, placeholder: string) => el('input', { type: 'password', id, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder }) as HTMLInputElement
+const secretField = (id: string, placeholder: string) => el('input', { type: 'password', id, class: 'input input-secret', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder }) as HTMLInputElement
 
 /** A key is saved: its last four characters, and Remove (two taps). */
 function savedView(status: KeyStatus, api: Api, onChanged: () => void): HTMLElement {
-  const remove = el('button', {}, 'Remove my key')
-  const result = el('p', { class: 'muted', role: 'status' }, ' ')
+  const remove = el('button', { class: 'btn', type: 'button' }, 'Remove my key')
+  const result = el('p', { class: 'result', role: 'status' }, ' ')
   let armed = false
   remove.addEventListener('click', () => {
     if (!armed) {
       armed = true
+      remove.dataset.armed = 'true'
       remove.textContent = 'Tap again to remove'
       result.textContent = `Deletes your key from the ${APP_NAME} server. Your testnet account itself stays as it is.`
       return
     }
     armed = false
+    delete remove.dataset.armed
     result.textContent = 'Removing...'
     api
       .del(KEY_ROUTE)
@@ -49,9 +51,9 @@ function savedView(status: KeyStatus, api: Api, onChanged: () => void): HTMLElem
   return el(
     'div',
     {},
-    el('p', {}, `${APP_NAME} trades your own Binance spot testnet account with the key ending in `, el('strong', { class: 'nowrap' }, status.key?.hint ?? ''), '.'),
+    el('p', {}, `${APP_NAME} trades your own Binance spot testnet account with the key ending in `, el('strong', { class: 'key-hint nowrap' }, status.key?.hint ?? ''), '.'),
     el('p', { class: 'muted' }, 'The key is kept encrypted on the server and never shown again, not even here.'),
-    el('div', { class: 'row' }, remove),
+    el('div', { class: 'actions' }, remove),
     result,
   )
 }
@@ -60,8 +62,8 @@ function savedView(status: KeyStatus, api: Api, onChanged: () => void): HTMLElem
 function formView(api: Api, onChanged: () => void): HTMLElement {
   const apiKey = secretField('binance-api-key', 'API Key')
   const apiSecret = secretField('binance-api-secret', 'Secret Key')
-  const save = el('button', { class: 'primary' }, 'Save my key')
-  const result = el('p', { class: 'warn', role: 'alert' }, ' ')
+  const save = el('button', { class: 'btn btn-primary', type: 'button' }, 'Save my key')
+  const result = el('p', { class: 'result warn', role: 'alert' }, ' ')
   save.addEventListener('click', () => {
     if (!apiKey.value.trim() || !apiSecret.value.trim()) return void (result.textContent = 'Paste both the API Key and the Secret Key')
     result.textContent = 'Checking the key with Binance testnet...'
@@ -75,7 +77,7 @@ function formView(api: Api, onChanged: () => void): HTMLElement {
       })
       .catch((error: unknown) => (result.textContent = error instanceof Error ? error.message : String(error)))
   })
-  const field = (label: string, input: HTMLInputElement) => el('label', { style: 'display: block; margin-top: 12px' }, el('div', {}, label), input)
+  const field = (label: string, input: HTMLInputElement) => el('div', { class: 'field' }, el('label', { class: 'field-label', for: input.id }, label), input)
   return el(
     'div',
     {},
@@ -89,28 +91,28 @@ function formView(api: Api, onChanged: () => void): HTMLElement {
     ),
     field('API Key', apiKey),
     field('Secret Key', apiSecret),
-    el('div', { class: 'row' }, save),
+    el('div', { class: 'actions' }, save),
     result,
-    el('p', { class: 'muted' }, `${APP_NAME} checks the key with one read, keeps it encrypted on its server and only ever shows its last four characters. Testnet keys only: a real Binance key does not work here.`),
+    el('p', { class: 'note' }, `${APP_NAME} checks the key with one read, keeps it encrypted on its server and only ever shows its last four characters. Testnet keys only: a real Binance key does not work here.`),
   )
 }
 
 /** The section, for any state: saved, a form, or why this server cannot keep keys. */
 export function keySection(status: KeyStatus, api: Api, onChanged: () => void): HTMLElement {
   const body = status.key ? savedView(status, api, onChanged) : status.ready ? formView(api, onChanged) : el('p', { class: 'muted' }, `${status.problem ?? 'Own keys are off on this server'}.`)
-  return el('section', {}, el('h2', {}, 'YOUR BINANCE TESTNET KEY'), body)
+  return el('section', { class: 'block' }, el('h2', {}, 'Your Binance testnet key'), body)
 }
 
 /** DEMO from the phone page: made-up data on the lens, nothing sent anywhere. */
 export function demoSection(switchDemo: (on: boolean) => void): HTMLElement {
-  const button = el('button', {}, 'Try DEMO first')
+  const button = el('button', { class: 'btn', type: 'button' }, 'Try DEMO first')
   button.addEventListener('click', () => switchDemo(true))
-  return el('section', {}, el('h2', {}, 'DEMO'), el('p', { class: 'muted' }, 'See the whole session on made-up data first: no key, nothing sent anywhere.'), el('div', { class: 'row' }, button))
+  return el('section', { class: 'block' }, el('h2', {}, 'DEMO'), el('p', { class: 'muted' }, 'See the whole session on made-up data first: no key, nothing sent anywhere.'), el('div', { class: 'actions' }, button))
 }
 
 /** In DEMO: the way back to the real path. */
 export function leaveDemoButton(switchDemo: (on: boolean) => void): HTMLElement {
-  const button = el('button', {}, 'Leave DEMO')
+  const button = el('button', { class: 'btn', type: 'button' }, 'Leave DEMO')
   button.addEventListener('click', () => switchDemo(false))
-  return el('div', { class: 'row' }, button)
+  return el('div', { class: 'actions' }, button)
 }

@@ -19,77 +19,94 @@ function el(tag: string, attrs: Record<string, string> = {}, ...children: Child[
   return node
 }
 
-function statusRow(label: string, state: 'ok' | 'missing' | 'error' | 'unknown', detail: string): HTMLElement {
-  const mark = state === 'ok' ? 'ok' : state === 'missing' ? 'not set' : state === 'error' ? 'problem' : 'not checked'
-  return el('div', { class: 'row', style: 'justify-content: space-between; align-items: baseline' }, el('strong', {}, label), el('span', { class: state === 'ok' ? '' : 'muted' }, `${mark}${detail ? ` · ${detail}` : ''}`))
+type Health = 'ok' | 'missing' | 'error' | 'unknown' | 'unused'
+
+/** A status is a plain word; only a problem is amber (docs/style-guide.md, status words). */
+const STATE: Record<Health, string> = { ok: 'OK', missing: 'Not set', error: 'Problem', unknown: 'Not checked', unused: 'Not needed' }
+
+function statusRow(label: string, state: Health, detail: string): HTMLElement {
+  return el('div', { class: 'status' }, el('div', { class: 'status-head' }, el('span', { class: 'status-label' }, label), el('span', { class: `state state-${state}` }, STATE[state])), detail ? el('p', { class: 'status-detail' }, detail) : null)
 }
 
-function setupSection(s: SetupStatus): HTMLElement {
+function setupSection(s: SetupStatus, demo: boolean): HTMLElement {
   const b = s.binance
   const h = s.hyperliquid
   return el(
     'section',
-    {},
-    el('h2', {}, 'CONNECTIONS'),
-    statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? 'missing' : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : s.ownKeys.ready ? 'add your key below' : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
-    s.account === 'none' ? null : el('p', { class: 'muted' }, s.account === 'own' ? `Your own testnet account (key ending in ${s.ownKey?.hint ?? '?'}).` : `The shared demo account of this ${APP_NAME} server: everyone with the access code sees it.`),
+    { class: 'block' },
+    el('h2', {}, 'Connections'),
+    statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? (demo ? 'unused' : 'missing') : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : demo ? 'not needed in DEMO: the prices are made up' : s.ownKeys.ready ? 'add your key below' : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
+    s.account === 'none' ? null : el('p', { class: 'note' }, s.account === 'own' ? `Your own testnet account (key ending in ${s.ownKey?.hint ?? '?'}).` : `The shared demo account of this ${APP_NAME} server: everyone with the access code sees it.`),
     // Only when the server runs with ENABLE_HYPERLIQUID; off by default.
     h ? statusRow('Hyperliquid (read-only)', !h.address ? 'missing' : h.ok === false ? 'error' : 'ok', h.address ? `${shortAddress(h.address)} from ${h.from === 'phone' ? 'this page' : 'the server'}${h.message ? ` · ${h.message}` : ''}` : 'add an address below') : null,
     statusRow('Voice (OpenRouter)', s.openrouter.configured ? 'ok' : 'missing', s.openrouter.configured ? 'transcribes on the server' : 'OPENROUTER_API_KEY on the server'),
-    el('p', { class: 'muted' }, b.market === 'spot' ? `Spot testnet, pairs ${s.symbols.join(', ')}.` : 'USD-M futures testnet at ', b.market === 'spot' ? null : el('span', { class: 'nowrap' }, b.host), b.market === 'spot' ? null : '.', ' Every key stays on the server; this page never sees one.'),
+    el('p', { class: 'note' }, b.market === 'spot' ? `Spot testnet, pairs ${s.symbols.join(', ')}.` : 'USD-M futures testnet at ', b.market === 'spot' ? null : el('span', { class: 'nowrap' }, b.host), b.market === 'spot' ? null : '.', ' Every key stays on the server; this page never sees one.'),
   )
 }
 
 function settingsSection(s: SetupStatus, api: Api, demo: boolean, onSaved: () => void): HTMLElement {
-  const threshold = el('input', { type: 'number', step: '0.25', min: String(MIN_THRESHOLD_PCT), max: String(MAX_THRESHOLD_PCT), value: String(s.settings.thresholdPct), inputmode: 'decimal' }) as HTMLInputElement
-  const cap = el('input', { type: 'number', step: '100', min: '10', max: String(s.capMaxUsd), value: String(s.settings.capUsd), inputmode: 'numeric' }) as HTMLInputElement
-  const address = el('input', { type: 'text', placeholder: '0x... (public address, read-only)', value: s.settings.hlAddress ?? '', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement
-  const corner = el('select', {}, el('option', { value: 'pnl' }, 'P&L this session'), el('option', { value: 'risk' }, 'Distance to your stop')) as HTMLSelectElement
-  corner.value = s.settings.corner
-  const result = el('p', { class: 'muted' }, ' ')
-  const save = el('button', { class: 'primary' }, 'Save')
+  const threshold = el('input', { type: 'number', id: 'threshold', class: 'input input-num', step: '0.25', min: String(MIN_THRESHOLD_PCT), max: String(MAX_THRESHOLD_PCT), value: String(s.settings.thresholdPct), inputmode: 'decimal' }) as HTMLInputElement
+  const cap = el('input', { type: 'number', id: 'cap', class: 'input input-num', step: '100', min: '10', max: String(s.capMaxUsd), value: String(s.settings.capUsd), inputmode: 'numeric' }) as HTMLInputElement
+  const address = el('input', { type: 'text', id: 'hl-address', class: 'input', placeholder: '0x... (public address, read-only)', value: s.settings.hlAddress ?? '', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement
+  // The quiet corner as two big segments instead of a select: one tap, both choices in view.
+  const cornerChoice = (value: string, label: string) => {
+    const radio = el('input', { type: 'radio', name: 'corner', value }) as HTMLInputElement
+    radio.checked = s.settings.corner === value
+    return el('label', {}, radio, label)
+  }
+  const corner = el('div', { class: 'segmented' }, cornerChoice('pnl', 'P&L this session'), cornerChoice('risk', 'Distance to your stop'))
+  const cornerValue = () => (corner.querySelector('input:checked') as HTMLInputElement | null)?.value ?? s.settings.corner
+  const result = el('p', { class: 'result', role: 'status' }, ' ')
+  const save = el('button', { class: 'btn btn-primary', type: 'button' }, 'Save')
   save.addEventListener('click', () => {
     result.textContent = 'Saving...'
     api
-      .put(withDemo('/api/me/settings', demo), { thresholdPct: Number(threshold.value), capUsd: Number(cap.value), ...(s.hyperliquid ? { hlAddress: address.value.trim() } : {}), corner: corner.value })
+      .put(withDemo('/api/me/settings', demo), { thresholdPct: Number(threshold.value), capUsd: Number(cap.value), ...(s.hyperliquid ? { hlAddress: address.value.trim() } : {}), corner: cornerValue() })
       .then(() => {
         result.textContent = 'Saved. The lens uses it on the next update.'
         onSaved()
       })
       .catch((error: unknown) => (result.textContent = `Not saved: ${error instanceof Error ? error.message : String(error)}`))
   })
-  const field = (label: string, input: HTMLElement, help: string) => el('label', { style: 'display: block; margin-top: 12px' }, el('div', {}, label), input, el('div', { class: 'muted' }, help))
+  const withUnit = (input: HTMLElement, unit: string) => el('span', { class: 'input-unit' }, input, el('span', { class: 'unit', 'aria-hidden': 'true' }, unit))
+  // The unit sits beside the number on screen; a screen reader hears it with the label.
+  const field = (label: string, input: HTMLElement, help: string, unit = '') =>
+    el('div', { class: 'field' }, el('label', { class: 'field-label', for: input.querySelector('input')?.id ?? input.id }, label, unit ? el('span', { class: 'visually-hidden' }, `, in ${unit}`) : null), input, el('span', { class: 'field-help' }, help))
   return el(
     'section',
-    {},
-    el('h2', {}, 'SETTINGS'),
-    field('Alert when your stop is within', threshold, `Percent of the price. Default 2 %. ${MIN_THRESHOLD_PCT}-${MAX_THRESHOLD_PCT} %.`),
-    field('Size cap per order (USDT)', cap, `Margin refuses any order above this. Upper limit ${formatMoney(s.capMaxUsd)} (RISK_MAX_ORDER_USD).`),
+    { class: 'block' },
+    el('h2', {}, 'Settings'),
+    field('Alert when your stop is within', withUnit(threshold, '%'), `Percent of the price. Default 2 %. ${MIN_THRESHOLD_PCT}-${MAX_THRESHOLD_PCT} %.`, 'percent of the price'),
+    field('Size cap per order', withUnit(cap, 'USDT'), `Margin refuses any order above this. Upper limit ${formatMoney(s.capMaxUsd)} USDT (RISK_MAX_ORDER_USD).`, 'USDT'),
     s.hyperliquid ? field('Hyperliquid address to follow', address, 'Positions, margin and liquidation prices are read from the public info API. Margin never trades on Hyperliquid.') : null,
-    field('Quiet page corner', corner, 'After 15 s without input the lens shows only this value.'),
-    el('div', { class: 'row' }, save),
+    el('fieldset', { class: 'field' }, el('legend', { class: 'field-label' }, 'Quiet page corner'), corner, el('span', { class: 'field-help' }, 'After 15 s without input the lens shows only this value.')),
+    el('div', { class: 'actions' }, save),
     result,
   )
 }
 
 function actionsSection(actions: readonly ActionEntry[]): HTMLElement {
-  const list = actions.length === 0 ? [el('p', { class: 'muted' }, 'Nothing yet. Commands, confirm cards and orders show up here.')] : actions.map((a) => el('div', { style: 'margin-top: 10px' }, el('div', {}, `${new Date(a.at).toLocaleTimeString()} · ${a.source} · ${a.text}`), el('div', { class: 'muted' }, a.result)))
-  return el('section', {}, el('h2', {}, 'RECENT ACTIONS'), ...list)
+  const entry = (a: ActionEntry) =>
+    el('li', {}, el('time', { datetime: new Date(a.at).toISOString() }, new Date(a.at).toLocaleTimeString()), el('span', { class: 'what' }, el('span', { class: 'source' }, a.source), ' ', a.text), el('span', { class: 'outcome' }, a.result))
+  const list = actions.length === 0 ? el('p', { class: 'muted' }, 'Nothing yet. Commands, confirm cards and orders show up here.') : el('ol', { class: 'tape' }, ...actions.map(entry))
+  return el('section', { class: 'block' }, el('h2', {}, 'Recent actions'), list)
 }
 
 function safetySection(capUsd: number, api: Api, demo: boolean): HTMLElement {
-  const forget = el('button', {}, 'Forget my data')
-  const result = el('p', { class: 'muted', role: 'status' }, ' ')
+  const forget = el('button', { class: 'btn', type: 'button' }, 'Forget my data')
+  const result = el('p', { class: 'result', role: 'status' }, ' ')
   let armed = false
   // Two taps, so a stray one deletes nothing.
   forget.addEventListener('click', () => {
     if (!armed) {
       armed = true
+      forget.dataset.armed = 'true'
       forget.textContent = 'Tap again to delete'
       result.textContent = `Deletes your settings, actions log, session, open cards and your own key on the ${APP_NAME} server.`
       return
     }
     armed = false
+    delete forget.dataset.armed
     forget.textContent = 'Forget my data'
     result.textContent = 'Deleting...'
     api
@@ -99,12 +116,12 @@ function safetySection(capUsd: number, api: Api, demo: boolean): HTMLElement {
   })
   return el(
     'section',
-    {},
-    el('h2', {}, 'SAFETY AND PRIVACY'),
+    { class: 'block' },
+    el('h2', {}, 'Safety and privacy'),
     el('p', {}, `Binance TESTNET only: the server refuses every other host. Every order only reduces a position (spot: sells only what you hold, and a partial close sets your stop again on the rest; futures: reduce-only closes and closePosition stops), at most ${formatMoney(capUsd)} USDT, and waits for a Yes on the glasses. Not financial advice.`),
     el('p', { class: 'muted' }, 'Keys stay on the server. The audio of a command goes to OpenRouter for a transcript and is not kept.'),
     el('p', {}, el('a', { href: `${API_URL}/privacy`, target: '_blank', rel: 'noopener' }, `What ${APP_NAME} stores, and for how long`)),
-    el('div', { class: 'row' }, forget),
+    el('div', { class: 'actions' }, forget),
     result,
   )
 }
@@ -117,11 +134,11 @@ const OPEN_INTRO = `Got an access code for this ${APP_NAME} server? Type it once
 
 /** The access code, typed once per device; the field is drawn once so a refresh never drops it. */
 function accessSection(api: Api, onUnlocked: () => void): { node: HTMLElement; show(access: AccessView): void } {
-  const input = el('input', { type: 'password', id: 'access-code', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Access code' }) as HTMLInputElement
+  const input = el('input', { type: 'password', id: 'access-code', class: 'input input-secret', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement
   const intro = el('p', {}, OPEN_INTRO)
-  const result = el('p', { class: 'warn', role: 'alert' }, ' ')
-  const unlock = el('button', { class: 'primary' }, 'Unlock')
-  const form = el('div', {}, el('label', { for: 'access-code', style: 'display: block; margin-top: 12px' }, 'Access code'), input, el('div', { class: 'row' }, unlock))
+  const result = el('p', { class: 'result warn', role: 'alert' }, ' ')
+  const unlock = el('button', { class: 'btn', type: 'button' }, 'Unlock')
+  const form = el('div', {}, el('div', { class: 'field' }, el('label', { for: 'access-code', class: 'field-label' }, 'Access code'), input), el('div', { class: 'actions' }, unlock))
   const submit = () => {
     const typed = input.value.trim()
     if (!typed) return void (result.textContent = 'Type the access code')
@@ -139,7 +156,7 @@ function accessSection(api: Api, onUnlocked: () => void): { node: HTMLElement; s
   input.addEventListener('keydown', (e) => {
     if ((e as KeyboardEvent).key === 'Enter') submit()
   })
-  const node = el('section', {}, el('h2', {}, 'ACCESS CODE'), intro, result, form)
+  const node = el('section', { class: 'block' }, el('h2', {}, 'Access code'), intro, form, result)
   return {
     node,
     show(access) {
@@ -153,14 +170,13 @@ function accessSection(api: Api, onUnlocked: () => void): { node: HTMLElement; s
 /** `switchDemo`: turns DEMO on or off for this device and reloads (the packed app has no URL to change). */
 export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, demo: boolean, switchDemo?: (on: boolean) => void): void {
   const header = el(
-    'div',
-    {},
-    el('h1', {}, APP_NAME, demo ? el('span', { class: 'badge' }, 'DEMO') : null),
+    'header',
+    { class: 'top' },
+    el('div', { class: 'top-row' }, el('h1', {}, APP_NAME), demo ? el('span', { class: 'badge badge-attention' }, 'DEMO') : el('span', { class: 'badge' }, 'TESTNET')),
     el('p', { class: 'muted' }, 'A trading session on the glasses · Binance spot TESTNET'),
-    demo ? el('p', { class: 'warn' }, 'DEMO mode: the lens shows made-up positions, nothing is sent anywhere.') : null,
-    demo && switchDemo ? leaveDemoButton(switchDemo) : null,
+    demo ? el('p', { class: 'notice' }, 'DEMO mode: the lens shows made-up positions, nothing is sent anywhere.', switchDemo ? ' ' : null, switchDemo ? leaveDemoButton(switchDemo) : null) : null,
   )
-  const setupBox = el('div', {}, el('section', {}, el('p', { class: 'muted' }, 'Checking connections...')))
+  const setupBox = el('div', {}, el('section', { class: 'block' }, el('p', { class: 'muted' }, 'Checking connections...')))
   const actionsBox = el('div', {})
   root.replaceChildren(header, setupBox, actionsBox)
 
@@ -193,13 +209,14 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
         formShown = false
         if (!gate) gate = accessSection(a, () => void loadSetup().then(loadActions))
         gate.show(access)
-        const parts = access.ready ? [keyBox, gate.node, ...(demoBox ? [demoBox] : [])] : [gate.node]
+        // Most people bring a key; DEMO is the quick look; the code is only for those who were given one.
+        const parts = access.ready ? [keyBox, ...(demoBox ? [demoBox] : []), gate.node] : [gate.node]
         if (parts.some((p) => !setupBox.contains(p))) setupBox.replaceChildren(...parts)
         return
       }
       gate = null
       const setup = await a.get<SetupStatus>(withDemo('/api/me/setup', demo))
-      connBox.replaceChildren(setupSection(setup))
+      connBox.replaceChildren(setupSection(setup, demo))
       safetyBox.replaceChildren(safetySection(setup.settings.capUsd, a, demo))
       if (!formShown) {
         formShown = true
@@ -208,7 +225,7 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
       setupBox.replaceChildren(...[connBox, ...(keyStatus ? [keyBox] : []), formBox, safetyBox])
     } catch (error: unknown) {
       formShown = false
-      setupBox.replaceChildren(el('section', {}, el('h2', {}, 'CONNECTIONS'), el('p', {}, error instanceof ApiError && error.status === 0 ? error.message : `${APP_NAME} server: ${error instanceof Error ? error.message : String(error)}`), el('p', { class: 'muted' }, 'Start it with npm run server, or check VITE_API_URL.')))
+      setupBox.replaceChildren(el('section', { class: 'block' }, el('h2', {}, 'Connections'), el('p', {}, error instanceof ApiError && error.status === 0 ? error.message : `${APP_NAME} server: ${error instanceof Error ? error.message : String(error)}`), el('p', { class: 'note' }, 'Start it with npm run server, or check VITE_API_URL.')))
     }
   }
 

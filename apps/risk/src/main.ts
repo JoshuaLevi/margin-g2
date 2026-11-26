@@ -13,14 +13,19 @@ document.title = urlDemo ? `${APP_NAME} DEMO` : APP_NAME
 /** DEMO chosen on the phone page, kept in host storage: a packed app has no URL to add ?demo=1 to. */
 const DEMO_KEY = 'margin.demo'
 
-/** ?demo=1&preview=phone: the phone page alone in any browser (no glasses, no bridge), against the running server. */
+/**
+ * ?preview=phone: the phone page alone in any browser (no glasses, no bridge), as a fresh device
+ * against the running server; with ?demo=1 on made-up data. Used by npm run shot:phone. The DEMO
+ * buttons switch the URL, so the preview shows the same sections as the packed app.
+ */
 function previewPhone(root: HTMLElement): void {
   const store = memoryStore()
   let pending: Promise<Api> | null = null
-  startPhonePage(root, () => (pending ??= connectApi(store)), true)
+  const switchDemo = (on: boolean) => location.assign(on ? '?demo=1&preview=phone' : '?preview=phone')
+  startPhonePage(root, () => (pending ??= connectApi(store)), urlDemo, switchDemo)
 }
 
-const previewRoot = urlDemo && new URLSearchParams(location.search).get('preview') === 'phone' ? document.getElementById('app') : null
+const previewRoot = new URLSearchParams(location.search).get('preview') === 'phone' ? document.getElementById('app') : null
 if (previewRoot) previewPhone(previewRoot)
 else void startShell({
   prefix: LOG_PREFIX,

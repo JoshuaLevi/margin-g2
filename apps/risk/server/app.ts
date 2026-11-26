@@ -22,6 +22,8 @@ import { interpret } from './interpret'
 import { claimFromEnv, type ClaimPlan } from './plan-claim'
 import { homeHtml } from './home'
 import { privacyHtml } from './privacy'
+import { serveSiteAssets } from './site-assets'
+import { sendPage } from './site-page'
 import { supportHtml } from './support'
 import { planFor, recheck, type StoredPlan } from './planner'
 import { sessionPnl, loadSession, saveSession, startSession } from './session'
@@ -137,25 +139,15 @@ export function createApp(deps: ServerDeps) {
   app.post('/api/devices', limitNewDevices(store, now), async (c) => c.json(await pairing.register(now())))
   // What Margin stores and the safety rules, readable by anyone before they connect.
   const privacy = privacyHtml({ hyperliquid: withHyperliquid })
-  app.get('/privacy', (c) => {
-    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
-    c.header('X-Content-Type-Options', 'nosniff')
-    return c.html(privacy)
-  })
+  app.get('/privacy', (c) => sendPage(c, privacy))
   // What Margin is, for anyone who opens the server's address. Only "/": other paths stay JSON 404.
   const home = homeHtml({ readmeUrl: env.MARGIN_README_URL, supportUrl: env.MARGIN_SUPPORT_URL, videoUrl: env.MARGIN_SETUP_VIDEO_URL })
-  app.get('/', (c) => {
-    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
-    c.header('X-Content-Type-Options', 'nosniff')
-    return c.html(home)
-  })
+  app.get('/', (c) => sendPage(c, home))
   // Help for wearers: the public issue tracker (MARGIN_SUPPORT_URL) and the questions that come up.
   const support = supportHtml({ supportUrl: env.MARGIN_SUPPORT_URL })
-  app.get('/support', (c) => {
-    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
-    c.header('X-Content-Type-Options', 'nosniff')
-    return c.html(support)
-  })
+  app.get('/support', (c) => sendPage(c, support))
+  // The pages' fonts, lens captures, icons and social card: exact paths, embedded in the bundle.
+  serveSiteAssets(app)
   app.use('/api/me/*', requireDevice(pairing))
   // Keys and user data need an admitted device, or a device with its own Binance key. DEMO
   // (?demo=1) also runs without either, on the made-up venue only: such a request is marked 'demo'

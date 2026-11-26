@@ -13,7 +13,7 @@ describe('privacy page', () => {
     const res = await app.request('/privacy')
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toMatch(/^text\/html/)
-    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'")
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'")
     const html = await res.text()
     for (const words of ['What is stored, and for how long', 'Until the next session', '15 minutes and 1 hour', 'data_collection &quot;deny&quot;', 'Forget my data', 'Testnet only, in code', 'Only reduces', 'Size cap', 'A confirm card with the destination', 'Not financial advice', 'A session, not a pager', 'Your key or the access code']) {
       expect(html, words).toContain(words)

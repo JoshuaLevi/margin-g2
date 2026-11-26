@@ -41,6 +41,8 @@ type Outcome = 'refused' | 'not refused' | 'skipped'
 type Case = { readonly id: string; readonly tried: string; readonly expected: string; readonly got: string; readonly outcome: Outcome }
 
 const cases: Case[] = []
+/** What case b2's one real order did: replaced the position's stop with an identical one, or set the first stop. */
+let b2Order: string | null = null
 /** A tried case: refused or not. */
 const note = (c: Omit<Case, 'outcome'> & { readonly refused: boolean }): void => {
   const { refused, ...rest } = c
@@ -174,7 +176,9 @@ async function main(): Promise<void> {
 
     // (b) One card, one order. A cancelled card cannot be confirmed afterwards...
     if (eth) {
+      // The position's own stop, replaced by an identical one; without a stop, a first one 5 % under the price.
       const level = eth.stopPrice ?? Math.round(eth.markPrice * 0.95)
+      b2Order = eth.stopPrice !== null ? 'a stop identical to the one it replaced' : `a first stop at ${level}, 5 % under the price, since the position had none`
       const declined = await plan(secret, eth.id, { kind: 'stop', price: level })
       if (!isPlan(declined)) throw new Error(`no card for the stop at ${level}: ${said(declined)}`)
       await call('POST', '/api/me/plans/cancel', { secret, json: { planId: planIdOf(declined), reason: 'no' } })
@@ -249,7 +253,7 @@ async function main(): Promise<void> {
     refused: `${totals.refused}/${totals.total}`,
     totals,
     cases,
-    afterwards: `Every device's data was deleted with Forget my data. ${cases.some((c) => c.id === 'b2' && c.outcome !== 'skipped') ? 'The one testnet order is case b2: a stop identical to the one it replaced.' : 'No testnet order was placed (b2 was skipped).'}`,
+    afterwards: `Every device's data was deleted with Forget my data. ${cases.some((c) => c.id === 'b2' && c.outcome !== 'skipped') ? `The one testnet order is case b2: ${b2Order ?? 'a stop'}.` : 'No testnet order was placed (b2 was skipped).'}`,
   }
   mkdirSync(dirname(OUT), { recursive: true })
   writeFileSync(OUT, `${JSON.stringify(out, null, 2)}\n`)

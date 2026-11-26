@@ -21,7 +21,10 @@
 // every Yes is a real Binance spot TESTNET order. Without it every card gets No.
 //
 // MEASURE_N (default 20), WEB_PORT / SERVER_PORT / SIM_PORT (default 5292 / 8892 / 9492, so a dev
-// setup on the usual ports is left alone). Prints and writes no key, secret, device id or time of day.
+// setup on the usual ports is left alone). WEB_HOST (default 127.0.0.1) is the dev page's host: the
+// simulator keeps a dev page's device per origin, so WEB_HOST=localhost WEB_PORT=5192 reuses the
+// device that `npm run simulate` admitted on the phone page. Prints and writes no key, secret,
+// device id or time of day.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -39,6 +42,7 @@ const PHRASE = process.env.MEASURE_PHRASE ?? 'close 10 percent'
 const API = process.env.MEASURE_API_URL?.trim().replace(/\/$/, '') || null
 const CONFIRM = process.env.MEASURE_CONFIRM === 'orders'
 const WEB = Number(process.env.WEB_PORT ?? 5292)
+const WEB_HOST = process.env.WEB_HOST?.trim() || '127.0.0.1'
 const SERVER = Number(process.env.SERVER_PORT ?? 8892)
 const SIM = Number(process.env.SIM_PORT ?? 9492)
 const OUT = resolve(ROOT, process.env.MEASURE_OUT ?? 'docs/measured/latency.json')
@@ -85,7 +89,7 @@ async function start(route) {
   }
   const dev = startDevServer(WEB)
   await waitFor('dev server', async () => (await fetch(`http://127.0.0.1:${WEB}/`)).ok, 30_000, dev)
-  const url = `http://127.0.0.1:${WEB}/${demo ? '?demo=1' : ''}`
+  const url = `http://${WEB_HOST}:${WEB}/${demo ? '?demo=1' : ''}`
   const simulator = startCommand('simulator', simBinary(), [url, '--automation-port', String(SIM), ...(route.aid ? ['--aid', route.aid] : ['--no-aid'])])
   const sim = createSimClient(`http://127.0.0.1:${SIM}`, { prefix: '[margin]' })
   await waitFor('simulator', () => sim.ping(), 30_000, simulator)

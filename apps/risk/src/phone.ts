@@ -21,27 +21,21 @@ function el(tag: string, attrs: Record<string, string> = {}, ...children: Child[
 
 type Health = 'ok' | 'missing' | 'error' | 'unknown'
 
-/** The status badge: the word says the state, the shape says how urgent (docs/style-guide.md). */
-const BADGE: Record<Health, readonly [string, string]> = {
-  ok: ['ok', 'badge'],
-  missing: ['not set', 'badge badge-attention'],
-  error: ['problem', 'badge badge-alarm'],
-  unknown: ['not checked', 'badge badge-quiet'],
-}
+/** A status is a plain word; only a problem is amber (docs/style-guide.md, status words). */
+const STATE: Record<Health, string> = { ok: 'OK', missing: 'Not set', error: 'Problem', unknown: 'Not checked' }
 
 function statusRow(label: string, state: Health, detail: string): HTMLElement {
-  const [mark, badge] = BADGE[state]
-  return el('div', { class: 'status' }, el('div', { class: 'status-head' }, el('span', { class: 'status-label' }, label), el('span', { class: badge }, mark)), detail ? el('p', { class: 'status-detail' }, detail) : null)
+  return el('div', { class: 'status' }, el('div', { class: 'status-head' }, el('span', { class: 'status-label' }, label), el('span', { class: `state state-${state}` }, STATE[state])), detail ? el('p', { class: 'status-detail' }, detail) : null)
 }
 
-function setupSection(s: SetupStatus): HTMLElement {
+function setupSection(s: SetupStatus, demo: boolean): HTMLElement {
   const b = s.binance
   const h = s.hyperliquid
   return el(
     'section',
     { class: 'block' },
     el('h2', {}, 'Connections'),
-    statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? 'missing' : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : s.ownKeys.ready ? 'add your key below' : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
+    statusRow(b.market === 'spot' ? 'Binance spot testnet' : 'Binance futures testnet', !b.configured ? 'missing' : b.ok === false ? 'error' : b.ok ? 'ok' : 'unknown', b.configured ? (b.message ?? b.host) : demo ? 'not needed in DEMO: the prices are made up' : s.ownKeys.ready ? 'add your key below' : 'BINANCE_TESTNET_API_KEY and _SECRET on the server'),
     s.account === 'none' ? null : el('p', { class: 'note' }, s.account === 'own' ? `Your own testnet account (key ending in ${s.ownKey?.hint ?? '?'}).` : `The shared demo account of this ${APP_NAME} server: everyone with the access code sees it.`),
     // Only when the server runs with ENABLE_HYPERLIQUID; off by default.
     h ? statusRow('Hyperliquid (read-only)', !h.address ? 'missing' : h.ok === false ? 'error' : 'ok', h.address ? `${shortAddress(h.address)} from ${h.from === 'phone' ? 'this page' : 'the server'}${h.message ? ` · ${h.message}` : ''}` : 'add an address below') : null,
@@ -140,7 +134,7 @@ const OPEN_INTRO = `Got an access code for this ${APP_NAME} server? Type it once
 
 /** The access code, typed once per device; the field is drawn once so a refresh never drops it. */
 function accessSection(api: Api, onUnlocked: () => void): { node: HTMLElement; show(access: AccessView): void } {
-  const input = el('input', { type: 'password', id: 'access-code', class: 'input input-secret', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Access code' }) as HTMLInputElement
+  const input = el('input', { type: 'password', id: 'access-code', class: 'input input-secret', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement
   const intro = el('p', {}, OPEN_INTRO)
   const result = el('p', { class: 'result warn', role: 'alert' }, ' ')
   const unlock = el('button', { class: 'btn', type: 'button' }, 'Unlock')
@@ -222,7 +216,7 @@ export function startPhonePage(root: HTMLElement, connect: () => Promise<Api>, d
       }
       gate = null
       const setup = await a.get<SetupStatus>(withDemo('/api/me/setup', demo))
-      connBox.replaceChildren(setupSection(setup))
+      connBox.replaceChildren(setupSection(setup, demo))
       safetyBox.replaceChildren(safetySection(setup.settings.capUsd, a, demo))
       if (!formShown) {
         formShown = true

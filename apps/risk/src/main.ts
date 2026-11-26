@@ -15,12 +15,14 @@ const DEMO_KEY = 'margin.demo'
 
 /**
  * ?preview=phone: the phone page alone in any browser (no glasses, no bridge), as a fresh device
- * against the running server; with ?demo=1 on made-up data. Used by npm run shot:phone.
+ * against the running server; with ?demo=1 on made-up data. Used by npm run shot:phone. The DEMO
+ * buttons switch the URL, so the preview shows the same sections as the packed app.
  */
 function previewPhone(root: HTMLElement): void {
   const store = memoryStore()
   let pending: Promise<Api> | null = null
-  startPhonePage(root, () => (pending ??= connectApi(store)), urlDemo)
+  const switchDemo = (on: boolean) => location.assign(on ? '?demo=1&preview=phone' : '?preview=phone')
+  startPhonePage(root, () => (pending ??= connectApi(store)), urlDemo, switchDemo)
 }
 
 const previewRoot = new URLSearchParams(location.search).get('preview') === 'phone' ? document.getElementById('app') : null

@@ -12,8 +12,9 @@ body { font-size: var(--t-body); }
 .top p { margin-top: var(--s-2); }
 .top .actions { margin-top: var(--s-4); }
 .notice { margin-top: var(--s-3); padding-left: var(--s-3); border-left: 2px solid var(--amber); }
-.block { border-top: 1px solid var(--rule); padding: var(--s-5) 0; }
-.block h2 { font-size: var(--t-h3); margin-bottom: var(--s-3); }
+.block { border-top: 1px solid var(--rule); padding: var(--s-6) 0; }
+.block h2 { font-size: 1.375rem; letter-spacing: -0.01em; margin-bottom: var(--s-4); }
+.block .field-label { font-size: var(--t-small); }
 /* One rhythm inside a section: 16 px between paragraphs, lists, fields and button rows. */
 .block :is(p, ol, div, fieldset) + :is(p, ol, div, fieldset) { margin-top: var(--s-4); }
 .block ol { padding-left: 1.75em; }
@@ -25,6 +26,9 @@ body { font-size: var(--t-body); }
 .block .result.warn { color: var(--amber); }
 .status-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .status-label { font-weight: 600; }
+.state { font-size: var(--t-small); color: var(--text-2); white-space: nowrap; }
+.state-ok { color: var(--text); }
+.state-error { color: var(--amber); font-weight: 600; }
 .block .status-detail { margin-top: var(--s-1); color: var(--text-2); font-size: var(--t-small); overflow-wrap: anywhere; }
 .block .note { color: var(--text-2); font-size: var(--t-small); }
 .input-secret::placeholder { font-family: var(--font-sans); letter-spacing: 0; }

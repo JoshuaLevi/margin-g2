@@ -25,7 +25,8 @@ function el(tag: string, attrs: Record<string, string> = {}, ...children: Child[
   return node
 }
 
-const secretField = (id: string, placeholder: string) => el('input', { type: 'password', id, class: 'input input-secret', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder }) as HTMLInputElement
+// No placeholder: the label above already names the field.
+const secretField = (id: string) => el('input', { type: 'password', id, class: 'input input-secret', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement
 
 /** A key is saved: its last four characters, and Remove (two taps). */
 function savedView(status: KeyStatus, api: Api, onChanged: () => void): HTMLElement {
@@ -60,8 +61,8 @@ function savedView(status: KeyStatus, api: Api, onChanged: () => void): HTMLElem
 
 /** No key yet: where to get one, and two fields. */
 function formView(api: Api, onChanged: () => void): HTMLElement {
-  const apiKey = secretField('binance-api-key', 'API Key')
-  const apiSecret = secretField('binance-api-secret', 'Secret Key')
+  const apiKey = secretField('binance-api-key')
+  const apiSecret = secretField('binance-api-secret')
   const save = el('button', { class: 'btn btn-primary', type: 'button' }, 'Save my key')
   const result = el('p', { class: 'result warn', role: 'alert' }, ' ')
   save.addEventListener('click', () => {

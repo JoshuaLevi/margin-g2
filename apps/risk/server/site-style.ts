@@ -1,9 +1,49 @@
 // The public website's layout, on top of the shared tokens and components (shared/style.ts).
 // One column at phone width (16 px gutters, no sideways scroll), two columns from 900 px.
-// The lens loop is CSS only (the pages allow no scripts): four real captures, five seconds each,
-// a timer bar under the lit step, paused by hover or the Pause control, and replaced by the
-// first frame under reduced motion.
+// The lens loop is CSS only (the pages allow no scripts): four real captures, each on screen for
+// as long as its moment needs (DWELL), a timer bar under the lit step, paused by hover or the
+// Pause control, and replaced by the first frame under reduced motion.
 import { TOKENS_CSS } from '../shared/style'
+
+/** Seconds each hero frame stays: glance, listening, the card (reading it is the point), set. */
+const DWELL = [4, 3, 7, 3] as const
+/** The black between two frames, the way the lens repaints a page; at a frame's end, so the page opens on a frame. */
+const BLANK = 0.08
+
+/**
+ * The hero loop: per frame its image, its step's text and its step's timer bar, each with its own
+ * keyframes on one shared cycle. Linear keyframes 0.01 % apart make the cuts instant.
+ */
+function loopCss(): string {
+  const total = DWELL.reduce((a, b) => a + b, 0)
+  const at = (s: number) => `${Math.max(0, Math.min(100, (s / total) * 100)).toFixed(2)}%`
+  const just = (s: number) => at(s + total / 10_000)
+  const shown = (name: string, on: string, off: string, from: number, to: number) =>
+    from === 0 ? `@keyframes ${name} { 0%, ${at(to)} { ${on} } ${just(to)}, 100% { ${off} } }` : to >= total ? `@keyframes ${name} { 0%, ${at(from - total / 10_000)} { ${off} } ${at(from)}, 100% { ${on} } }` : `@keyframes ${name} { 0%, ${at(from - total / 10_000)} { ${off} } ${at(from)}, ${at(to)} { ${on} } ${just(to)}, 100% { ${off} } }`
+  const fill = (name: string, from: number, to: number) =>
+    to >= total ? `@keyframes ${name} { 0%, ${at(from)} { transform: scaleX(0); } 100% { transform: scaleX(1); } }` : `@keyframes ${name} { 0%${from === 0 ? '' : `, ${at(from)}`} { transform: scaleX(0); } ${at(to)} { transform: scaleX(1); } ${just(to)}, 100% { transform: scaleX(0); } }`
+  const keyframes: string[] = []
+  const rules: string[] = []
+  let from = 0
+  DWELL.forEach((dwell, i) => {
+    const n = i + 1
+    const to = from + dwell
+    keyframes.push(shown(`lens-frame-${n}`, 'opacity: 1;', 'opacity: 0;', from, to - BLANK))
+    keyframes.push(shown(`lens-step-${n}`, 'color: var(--text);', 'color: var(--text-2);', from, to))
+    keyframes.push(fill(`lens-timer-${n}`, from, to))
+    rules.push(`  .lens-screen img:nth-child(${n}) { animation-name: lens-frame-${n}; } .lens-steps li:nth-child(${n}) { animation-name: lens-step-${n}; } .lens-steps li:nth-child(${n})::after { animation-name: lens-timer-${n}; }`)
+    from = to
+  })
+  return `${keyframes.join('\n')}
+@media (prefers-reduced-motion: no-preference) {
+  .lens-screen img, .lens-steps li, .lens-steps li::after { animation-duration: ${total}s; animation-timing-function: linear; animation-iteration-count: infinite; }
+${rules.join('\n')}
+  .lens:hover .lens-screen img, .lens:hover .lens-steps li, .lens:hover .lens-steps li::after,
+  .lens:has(.lens-hold:checked) .lens-screen img, .lens:has(.lens-hold:checked) .lens-steps li, .lens:has(.lens-hold:checked) .lens-steps li::after { animation-play-state: paused; }
+}`
+}
+
+const LOOP = loopCss()
 
 // Type scale on the site: 80 display, 40 h2, 20 lead and h3, 17 body, 15 caption, 12 table heads.
 const LAYOUT = `:root { --gutter: 16px; --section: 56px; --t-h1: 3.5rem; --t-h2-site: 1.75rem; --t-body: 1.0625rem; --t-small: 0.9375rem; }
@@ -39,15 +79,21 @@ code { font-size: var(--t-small); }
 .lens, .shot { margin: 0; min-width: 0; }
 .lens-screen, .shot-screen { display: grid; place-items: center; background: #000; border: 1px solid var(--edge); border-radius: var(--r-3); padding: var(--s-2); }
 .lens-screen img, .shot-screen img { grid-area: 1 / 1; display: block; width: 100%; max-width: 576px; height: auto; }
-@media (min-width: 900px) { .lens-screen, .shot-screen.native { padding: var(--s-5); } .lens-screen img, .shot-screen.native img { image-rendering: pixelated; } }
+@media (min-width: 900px) { .lens-screen, .shot-screen.native { padding: var(--s-5); } .card-split .shot-screen.native img { image-rendering: pixelated; } }
+/* Nearest-neighbour only where a capture is drawn at exactly 576 px (1x, or 2x on a retina screen). */
+@media (min-width: 1200px) { .lens-screen img, .shot-screen.native img { image-rendering: pixelated; } }
 /* On a phone the captures run edge to edge: every lens pixel counts at 390 px. */
-@media (max-width: 599px) { .lens-screen, .shot-screen { margin-inline: calc(var(--gutter) * -1); border-radius: 0; border-inline: 0; padding: var(--s-2); } }
+@media (max-width: 599px) {
+  .lens-screen, .shot-screen { margin-inline: calc(var(--gutter) * -1); border-radius: 0; border-inline: 0; padding: var(--s-2); }
+  /* The glance section ends on the quiet capture: its bottom edge is the next section's rule. */
+  #lens { padding-bottom: 0; } #lens .pair .shot:last-child .shot-screen { border-bottom: 0; }
+}
 .lens-screen img + img { opacity: 0; }
 .lens-steps { list-style: none; padding: 0; margin: var(--s-3) 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-3); counter-reset: step; }
 @media (min-width: 600px) { .lens-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .lens-steps li { position: relative; counter-increment: step; padding-top: var(--s-3); border-top: 2px solid var(--rule); color: var(--text-2); font-size: var(--t-small); line-height: 1.35; text-wrap: balance; }
 .lens-steps li::before { content: counter(step) " "; font-family: var(--font-mono); }
-/* The timer: an amber bar that fills over the step's five seconds, on the hairline track. */
+/* The timer: an amber bar that fills over the step's time on screen, on the hairline track. */
 .lens-steps li::after { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 2px; background: var(--amber); transform: scaleX(0); transform-origin: left; }
 .lens-steps li:first-child { color: var(--text); }
 .lens-steps li:first-child::after { transform: scaleX(1); }
@@ -65,23 +111,10 @@ code { font-size: var(--t-small); }
 .pause:has(input:checked) .playing { display: none; }
 @media (forced-colors: active) {
   .pause input { forced-color-adjust: none; border-color: CanvasText; background: linear-gradient(CanvasText, CanvasText) 9px 8px / 3px 10px no-repeat, linear-gradient(CanvasText, CanvasText) 14px 8px / 3px 10px no-repeat; }
+  .lens-steps li::after { forced-color-adjust: none; background: Highlight; }
   .pause input:checked { border-color: Highlight; background: linear-gradient(to top right, Highlight 50%, transparent 50%) 10px 8px / 9px 5px no-repeat, linear-gradient(to bottom right, Highlight 50%, transparent 50%) 10px 13px / 9px 5px no-repeat; }
 }
-/* 20 s for four frames. 80 ms of black between two frames, the way the lens repaints a page;
-   the black sits at the end of a frame, so the page opens on the first frame, never on black. */
-@keyframes lens-frame { 0%, 24.59% { opacity: 1; } 24.6%, 100% { opacity: 0; } }
-@keyframes lens-step { 0%, 24.9% { color: var(--text); } 25%, 100% { color: var(--text-2); } }
-@keyframes lens-timer { 0% { transform: scaleX(0); } 24.9% { transform: scaleX(1); } 25%, 100% { transform: scaleX(0); } }
-@media (prefers-reduced-motion: no-preference) {
-  .lens-screen img { animation: lens-frame 20s linear infinite; }
-  .lens-steps li { animation: lens-step 20s linear infinite; }
-  .lens-steps li::after { animation: lens-timer 20s linear infinite; }
-  .lens-screen img:nth-child(2), .lens-steps li:nth-child(2), .lens-steps li:nth-child(2)::after { animation-delay: -15s; }
-  .lens-screen img:nth-child(3), .lens-steps li:nth-child(3), .lens-steps li:nth-child(3)::after { animation-delay: -10s; }
-  .lens-screen img:nth-child(4), .lens-steps li:nth-child(4), .lens-steps li:nth-child(4)::after { animation-delay: -5s; }
-  .lens:hover .lens-screen img, .lens:hover .lens-steps li, .lens:hover .lens-steps li::after,
-  .lens:has(.lens-hold:checked) .lens-screen img, .lens:has(.lens-hold:checked) .lens-steps li, .lens:has(.lens-hold:checked) .lens-steps li::after { animation-play-state: paused; }
-}
+${LOOP}
 @media (prefers-reduced-motion: reduce) { .lens-foot .pause { display: none; } }
 
 /* Sections: a hairline and room, no boxes. */
@@ -96,9 +129,6 @@ code { font-size: var(--t-small); }
 .shot figcaption strong { color: var(--text); font-weight: 600; }
 .pair { display: grid; gap: var(--s-6); margin-top: var(--s-7); }
 @media (min-width: 700px) { .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5); align-items: end; } }
-/* A numbered caption hangs its number, so the lines after the first align with the words. */
-.numbered { display: grid; grid-template-columns: 2ch 1fr; column-gap: var(--s-2); }
-.numbered .no { font-family: var(--font-mono); color: var(--text-2); }
 
 /* Position and risk rows: a label, a tabular value, and what it means. */
 .readout { margin: 0; }
@@ -117,8 +147,9 @@ code { font-size: var(--t-small); }
 .card > div { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); border-top: 1px solid var(--rule); }
 .card > div:first-child { border-top: 0; }
 .card dt { font-family: var(--font-mono); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-/* Balanced, so a lens line never leaves one word ("it", "USDT") alone; translations still wrap. */
-.card dt { text-wrap: balance; }
+/* Each " · " segment of a lens line holds together, with the dot at the end of the segment before
+   it; a segment breaks inside itself only when it cannot fit (a narrow phone, a long translation). */
+.card dt .seg { display: inline-block; max-width: 100%; }
 .card dd { margin: 0; color: var(--text-2); font-size: var(--t-small); }
 .card .yes { color: var(--amber); }
 .keeps { margin-top: var(--s-7); display: grid; gap: var(--s-4) var(--s-7); }
@@ -133,6 +164,7 @@ code { font-size: var(--t-small); }
 .measure thead th { color: var(--text-2); font-weight: 400; font-family: var(--font-mono); font-size: var(--t-label); letter-spacing: 0.04em; }
 .measure .n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; padding-left: var(--s-3); padding-right: 0; }
 .measure tbody th { font-weight: 400; }
+@media (max-width: 479px) { .measure .n { padding-left: var(--s-4); } }
 .facts { list-style: none; padding: 0; margin: var(--s-6) 0 0; display: grid; gap: var(--s-4); }
 .facts li { padding-left: var(--s-4); border-left: 2px solid var(--rule); color: var(--text-2); }
 .facts strong { color: var(--text); font-weight: 600; }
@@ -141,9 +173,12 @@ code { font-size: var(--t-small); }
 /* The rules: term and plain words, two columns on a wide screen. */
 .rules { display: grid; gap: var(--s-5) var(--s-7); margin-top: var(--s-7); }
 @media (min-width: 900px) { .rules { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.rules > div { padding-top: var(--s-4); border-top: 1px solid var(--rule); }
+.rules > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; column-gap: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--rule); }
 .rules dt { font-weight: 600; }
-.rules dd { margin: var(--s-2) 0 0; color: var(--text-2); }
+.rules dd { margin: 0; }
+.rules .val { grid-column: 2; grid-row: 1; text-align: right; font: 400 var(--t-small)/1.55 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); }
+.rules .val.stop { color: var(--amber); }
+.rules .why { grid-column: 1 / -1; margin-top: var(--s-2); color: var(--text-2); }
 .more { margin-top: var(--s-6); }
 
 /* Set up: five numbered steps beside the real phone page. */
@@ -167,7 +202,7 @@ ol.steps em { font-style: normal; color: var(--text); }
 .faq dd { margin: var(--s-2) 0 0; padding-bottom: var(--s-5); color: var(--text-2); }
 .dev { max-width: 72ch; }
 .dev p, .dev ol { margin-top: var(--s-4); }
-.dev ol { padding-left: 1.5em; color: var(--text-2); }
+.dev ol { padding-left: 1.5em; }
 .dev li + li { margin-top: var(--s-2); }
 .dev code { padding: 1px 5px; border-radius: var(--r-1); background: var(--ink-1); color: var(--text); }
 

@@ -46,28 +46,29 @@ const READOUT = `<dl class="readout">
 <div><dt>Last 20 candles</dt><dd class="val">5 min</dd><dd class="why">Closed five-minute candles, your stop as a bright dashed line (an arrow when it is too far to draw), your entry as a dim one when it fits.</dd></div>
 </dl>`
 
-/** A lens line for the card, its " · " segments as on the lens. */
-const segs = (...parts: string[]) => parts.join(' · ')
+/** A lens line for the card: each " · " segment holds together, the dot ending the segment before it. */
+const segs = (...parts: string[]) => parts.map((p, i) => `<span class="seg">${p}${i < parts.length - 1 ? ' ·' : ''}</span>`).join(' ')
 
 /** The close-half card from the live run, line by line. */
 const CARD = `<dl class="card" aria-label="The close-half card, line by line">
 <div><dt>${segs('-&gt; Binance spot TESTNET', 'cap 10,000 USDT')}</dt><dd>Where the order goes, and your size cap. A main Binance host is refused by name.</dd></div>
 <div><dt>${segs('Close 0.0198 ETH long on TESTNET?')}</dt><dd>The question, with the size in coins.</dd></div>
-<div><dt>${segs('Market sell', 'reduce-only', '~33.40 USDT')}</dt><dd>What happens, in plain words, and about how much.</dd></div>
+<div><dt>${segs('Market sell', 'reduce‑only', '~33.40 USDT')}</dt><dd>What happens, in plain words, and about how much.</dd></div>
 <div><dt>${segs('0.0198 ETH left', 'stop 1,640 covers it')}</dt><dd>What is left, and the stop that still protects it.</dd></div>
 <div><dt><span class="yes">&gt; Yes</span>&#8195;No</dt><dd>A tap answers. Your voice never does, and a tap in the first 0.7 seconds does not count.</dd></div>
 <div><dt>${segs('Swipe: choose', 'Tap: confirm', '19 s')}</dt><dd>The card counts down 20 seconds; after that nothing is sent.</dd></div>
 </dl>`
 
-const RULES: ReadonlyArray<readonly [string, string]> = [
-  ['Testnet only, in code', `Every Binance request passes an allowlist of testnet hosts, and the main Binance hosts are refused by name. No setting can point ${APP_NAME} at real money.`],
-  ['Only reduces', `On spot ${APP_NAME} only sells what you hold and never buys, and never sells coins another open order holds. A partial close sets your stop again on what is left.`],
-  ['A size cap on every order', 'Checked when the card is made and again just before the order is sent. You set it on the phone page, up to the server’s limit.'],
-  ['A tap confirms, never your voice', 'Every order waits for Yes on the glasses or the R1 ring. One card sends one order: a double tap, or two servers, cannot send it twice.'],
-  ['You hold your key', `Bring your own Binance spot testnet key. ${APP_NAME} checks it with one signed read, keeps it encrypted for your device only and shows only its last four characters. Remove my key or Forget my data deletes it. A real-money key fails the check and is never stored.`],
-  ['Testnet in the demo', `Every number on this page and in the captures is from the Binance spot testnet: virtual money. ${APP_NAME} has no results on real money and claims none.`],
-  ['Not financial advice', `What a tap does on an alert is a fixed rule (close half near your stop), not a prediction. ${APP_NAME} never tells you what to buy or sell.`],
-  ['A session, not a pager', `Even Hub apps run in the foreground only: ${APP_NAME} watches your position while it is open on the glasses, and cannot warn you when it is closed.`],
+/** The rules: name, one true value from the page in mono (amber for a number you set), plain words. */
+const RULES: ReadonlyArray<readonly [string, string, string, boolean?]> = [
+  ['Testnet only, in code', 'testnet.binance.vision', `Every Binance request passes an allowlist of testnet hosts, and the main Binance hosts are refused by name. No setting can point ${APP_NAME} at real money.`],
+  ['Only reduces', 'sell only', `On spot ${APP_NAME} only sells what you hold and never buys, and never sells coins another open order holds. A partial close sets your stop again on what is left.`],
+  ['A size cap on every order', 'cap 10,000 USDT', 'Checked when the card is made and again just before the order is sent. You set it on the phone page, up to the server’s limit.', true],
+  ['A tap confirms, never your voice', '1 card, 1 order', 'Every order waits for Yes on the glasses or the R1 ring. One card sends one order: a double tap, or two servers, cannot send it twice.'],
+  ['You hold your key', 'last 4 shown', `Bring your own Binance spot testnet key. ${APP_NAME} checks it with one signed read, keeps it encrypted for your device only and shows only its last four characters. Remove my key or Forget my data deletes it. A real-money key fails the check and is never stored.`],
+  ['Testnet in the demo', 'virtual money', `Every number on this page and in the captures is from the Binance spot testnet: virtual money. ${APP_NAME} has no results on real money and claims none.`],
+  ['Not financial advice', 'fixed rule', `What a tap does on an alert is a fixed rule (close half near your stop), not a prediction. ${APP_NAME} never tells you what to buy or sell.`],
+  ['A session, not a pager', 'foreground only', `Even Hub apps run in the foreground only: ${APP_NAME} watches your position while it is open on the glasses, and cannot warn you when it is closed.`],
 ]
 
 // The rules section already answers "can my voice send an order" and "a session, not a pager".
@@ -80,7 +81,7 @@ export function homeHtml(options: HomeOptions = {}): string {
   const videoSlot = video
     ? `<p class="slot"><a href="${escape(video)}">Watch the setup</a>: a fresh install, a testnet key from testnet.binance.vision, the phone page, and the lens ready, in under two minutes.</p>`
     : `<p class="slot">A short video of these five steps follows at launch.</p>`
-  const rules = RULES.map(([k, v]) => `<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join('\n')
+  const rules = RULES.map(([name, value, words, set]) => `<div><dt>${escape(name)}</dt><dd class="val${set ? ' stop' : ''}">${escape(value)}</dd><dd class="why">${escape(words)}</dd></div>`).join('\n')
   const questions = FAQ.filter(([q]) => HOME_QUESTIONS.includes(q))
     .map(([q, a]) => `<dt>${escape(q)}</dt><dd>${escape(a)}</dd>`)
     .join('\n')
@@ -128,8 +129,8 @@ ${READOUT}
 ${CARD}
 </div>
 <div class="pair">
-<figure class="shot"><figcaption class="numbered"><span class="no">1</span><span>The menu (tap, then hold): Close half, without voice.</span></figcaption><div class="shot-screen">${lens('menu', 'The menu: Speak a command, Close half (selected), Close all, Next position, Quiet: PnL or stop')}</div></figure>
-<figure class="shot"><figcaption class="numbered"><span class="no">2</span><span>After Yes: Filled, with Binance's order id and status.</span></figcaption><div class="shot-screen">${lens('filled', "Filled, with Binance's order id and the status FILLED: sold 0.0198 ETH at 1,687, about 33.41 USDT, Binance spot TESTNET, stop 1,640 kept on 0.0198 ETH")}</div></figure>
+<figure class="shot"><figcaption>Before the card: the menu (tap, then hold) has Close half without voice.</figcaption><div class="shot-screen">${lens('menu', 'The menu: Speak a command, Close half (selected), Close all, Next position, Quiet: PnL or stop')}</div></figure>
+<figure class="shot"><figcaption>After Yes: Filled, with Binance's order id and status.</figcaption><div class="shot-screen">${lens('filled', "Filled, with Binance's order id and the status FILLED: sold 0.0198 ETH at 1,687, about 33.41 USDT, Binance spot TESTNET, stop 1,640 kept on 0.0198 ETH")}</div></figure>
 </div>
 <div class="keeps">
 <h3>Your stop survives a partial close</h3>

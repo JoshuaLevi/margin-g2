@@ -14,7 +14,7 @@ describe('support page', () => {
     const res = await appWith({ MARGIN_SUPPORT_URL: ISSUES }).request('/support')
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toMatch(/^text\/html/)
-    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'")
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'")
     const html = await res.text()
     for (const words of ['<h1>Margin: support</h1>', 'about once a month', 'entry unknown', 'foreground only', 'refused my key', 'Binance testnet refused this key', 'Daily voice limit reached', 'Remove my key', 'Forget my data', 'Your voice never confirms', 'href="/privacy"', 'href="/"']) {
       expect(html, words).toContain(words)

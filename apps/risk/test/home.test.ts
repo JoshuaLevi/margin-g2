@@ -1,10 +1,17 @@
 // The home page at /: a wearer reads how to set Margin up on the G2 before they connect, with no
 // device and nothing secret on it; the developer path stays below. Every other unknown path stays
 // a JSON 404.
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { memoryStore } from '@headsup/server/store'
 import { createApp } from '../server/app'
+import { SITE_ASSETS } from '../server/site-assets.gen'
+import { SITE_SOURCES } from '../server/site-sources'
 import { NOW } from './fixtures'
+
+const APP = resolve(import.meta.dirname, '..')
 
 const SECRETS = { ACCESS_CODE: 'margin-test-access-code-4kZ', BINANCE_TESTNET_API_KEY: 'test-api-key-1234567890', BINANCE_TESTNET_API_SECRET: 'test-api-secret-0987654321', OPENROUTER_API_KEY: 'sk-or-test-home-page-key', SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key-home' }
 const appWith = (env: Record<string, string> = {}) => createApp({ store: memoryStore(), env: { ...SECRETS, VERCEL: '1', ...env }, now: () => NOW })
@@ -14,7 +21,7 @@ describe('home page', () => {
     const res = await appWith().request('/')
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toMatch(/^text\/html/)
-    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'")
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'")
     const html = await res.text()
     for (const words of ['<h1>Margin</h1>', 'Binance spot testnet', 'never real money', 'voice never confirms', 'href="#setup"', 'href="/support"', 'href="/privacy"', 'href="#developers"', 'id="developers"', 'npm run verify:sim', 'testnet.binance.vision']) {
       expect(html, words).toContain(words)
@@ -22,6 +29,15 @@ describe('home page', () => {
     // Margin is a Binance spot testnet app: the optional Hyperliquid venue is not mentioned.
     expect(html).not.toMatch(/hyperliquid/i)
     expect(html).not.toMatch(/20\d\d/)
+    // The hero action names the beta honestly; the safety section says testnet, keys and no advice.
+    for (const words of ['Get it on Even Hub (beta)', 'Not financial advice', 'You hold your key', 'Testnet in the demo', 'has not yet been tested on G2 hardware']) expect(html, words).toContain(words)
+    // Every image on the page is one the server serves, with a text alternative.
+    const images = [...html.matchAll(/<img src="([^"]+)"[^>]*alt="([^"]*)"/g)]
+    expect(images.length).toBeGreaterThanOrEqual(10)
+    for (const [, src, alt] of images) {
+      expect(Object.keys(SITE_SOURCES), src).toContain(src)
+      expect(alt, src).not.toBe('')
+    }
   })
 
   it('walks a wearer through five steps: the Hub beta, the glasses, the phone page, a key or the code, the first command', async () => {
@@ -64,8 +80,20 @@ describe('home page', () => {
     }
   })
 
-  it('leaves every other unknown path a JSON 404', async () => {
-    for (const path of ['/nope', '/index.html', '/api/unknown']) {
+  it('serves its fonts, lens captures and icons as embedded, and leaves every other unknown path a JSON 404', async () => {
+    // The embedded copies are the files in the repo (npm run site:assets regenerates them).
+    expect(Object.keys(SITE_ASSETS).sort()).toEqual(Object.keys(SITE_SOURCES).sort())
+    for (const [path, from] of Object.entries(SITE_SOURCES)) {
+      const bytes = readFileSync(resolve(APP, from))
+      const asset = SITE_ASSETS[path as keyof typeof SITE_SOURCES]
+      expect(asset.sha256, `${from}: run npm run site:assets`).toBe(createHash('sha256').update(bytes).digest('hex'))
+      const res = await appWith().request(path)
+      expect(res.status, path).toBe(200)
+      expect(res.headers.get('content-type'), path).toBe(asset.type)
+      expect(res.headers.get('content-security-policy'), path).toBe("default-src 'none'; style-src 'unsafe-inline'")
+      expect(Buffer.from(await res.arrayBuffer()).equals(bytes), path).toBe(true)
+    }
+    for (const path of ['/nope', '/index.html', '/api/unknown', '/lens/unknown.png', '/fonts/', '/favicon.ico']) {
       const res = await appWith().request(path)
       expect(res.status, path).toBe(404)
       expect(res.headers.get('content-type'), path).toMatch(/^application\/json/)

@@ -3,7 +3,7 @@
 // it the page says the link follows at launch. Static, like /privacy: no device, no user data.
 // Keep the answers in step with SETUP.md and the lens texts in src/lens/screens.ts.
 import { APP_NAME } from '../shared/brand'
-import { escape, PAGE_STYLE } from './privacy'
+import { escape, sitePage } from './site-page'
 
 /** An https URL without quotes or spaces, else null: nothing from the environment goes into the page raw. */
 export function httpsLink(url: string | null | undefined): string | null {
@@ -11,7 +11,8 @@ export function httpsLink(url: string | null | undefined): string | null {
   return /^https:\/\/[^\s"'<>]+$/.test(value) ? value : null
 }
 
-const FAQ: ReadonlyArray<readonly [string, string]> = [
+/** The questions, also shown in part on the home page. */
+export const FAQ: ReadonlyArray<readonly [string, string]> = [
   [
     'My key stopped working, or my testnet coins are back to the start.',
     `Binance resets the spot testnet about once a month, without notice. A reset removes every testnet key and puts the balances back to the start. Make a new key on testnet.binance.vision (log in with GitHub, Generate HMAC_SHA256 Key) and paste it on the phone page again. ${APP_NAME} starts the P&L count again from what you hold.`,
@@ -55,27 +56,18 @@ export function supportHtml(options: { readonly supportUrl?: string | null } = {
   const contact = link
     ? `<p><a href="${escape(link)}">Open a support request</a> on ${APP_NAME}'s public issue tracker. Say what the lens showed and what you did just before. Never post a key, a secret or an access code.</p>`
     : `<p>The support link follows at launch. Until then, the answers below cover what comes up most.</p>`
-  const faq = FAQ.map(([q, a]) => `<dt>${escape(q)}</dt><dd>${escape(a)}</dd>`).join('')
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${APP_NAME}: support</title>
-<style>
-${PAGE_STYLE}</style>
-</head>
-<body>
-<main>
+  const faq = FAQ.map(([q, a]) => `<dt>${escape(q)}</dt><dd>${escape(a)}</dd>`).join('\n')
+  const main = `<div class="wrap doc"><div class="doc-col">
 <h1>${APP_NAME}: support</h1>
 <p class="lead">Help with ${APP_NAME} on Even Realities G2 glasses. Binance spot testnet only: virtual money, never real money.</p>
 <h2>Ask for help</h2>
-${contact}
+<div class="contact">${contact}</div>
 <h2>Questions that come up</h2>
-<dl>${faq}</dl>
-<p><a href="/">Set up ${APP_NAME}</a> · <a href="/privacy">Privacy and safety</a></p>
-</main>
-</body>
-</html>
-`
+<dl class="faq">
+${faq}
+</dl>
+<p class="back"><a href="/">Set up ${APP_NAME}</a> · <a href="/privacy">Privacy and safety</a></p>
+</div></div>`
+  return sitePage({ path: '/support', title: `${APP_NAME}: support`, description: `Help with ${APP_NAME}, a trading session on the Even G2 lens: testnet resets, entry unknown, keys, the daily voice limit and your data.`, main })
 }
+

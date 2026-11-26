@@ -21,7 +21,6 @@ const lens = (file: string, alt: string) => `<img src="/lens/${file}.png" width=
 
 /** The hero: one voice stop from the deployed server, in four real frames that play in turn. */
 const HERO_LENS = `<figure class="lens">
-<input class="lens-hold" type="checkbox" id="lens-hold" role="switch">
 <div class="lens-screen">
 ${lens('session-after', 'The lens during a session: ETH LONG 0.0198 spot TESTNET, +0.07 USDT this session, entry 1,725, the stop meter at 2.8 %, stop 1,640 at −0.94 USDT if hit, mark 1,687, and the last 20 five-minute candles')}
 ${lens('listen', 'Listening for 5 seconds, the destination on top, example commands, and audio not kept')}
@@ -34,7 +33,7 @@ ${lens('stop-set', "Set, with Binance's order id and the status NEW: stop at 1,6
 <li>Read the card</li>
 <li>Tap Yes: set on Binance</li>
 </ol>
-<figcaption class="lens-foot"><span>Real captures from the Binance spot testnet, at the lens's own 576 × 288 pixels.</span><label class="switch" for="lens-hold">Pause</label></figcaption>
+<figcaption class="lens-foot"><span>Real captures from the Binance spot testnet, at the lens's own 576 × 288 pixels.</span><label class="pause"><input class="lens-hold" type="checkbox" aria-label="Hold the loop on this frame"><span class="playing" aria-hidden="true">Pause</span><span class="held" aria-hidden="true">Play</span></label></figcaption>
 </figure>`
 
 /** The session page, read row by row: the position and risk rows of the style guide. */
@@ -42,19 +41,22 @@ const READOUT = `<dl class="readout">
 <div><dt>ETH LONG 0.0396</dt><dd class="val">spot</dd><dd class="why">One position, large. Swipe moves between the pairs you hold.</dd></div>
 <div><dt>P&amp;L this session</dt><dd class="val up">+0.04 USDT</dd><dd class="why">Since the session started, including what you sold.</dd></div>
 <div><dt>Entry 1,725</dt><dd class="val down">−1.53 USDT</dd><dd class="why">Your cost basis from your own fills, and the P&amp;L against it. “Entry unknown” when your fills do not explain the holding.</dd></div>
-<div><dt>Distance to your stop</dt><dd class="val stop">2.8&nbsp;%</dd><dd class="why">The meter. Within your alert threshold the lens turns into one number.</dd></div>
+<div><dt>Distance to your stop</dt><dd class="val stop">2.8%</dd><dd class="why">The meter. Within your alert threshold the lens turns into one number.</dd></div>
 <div><dt>Stop 1,640, if it fires now</dt><dd class="val down">−1.85 USDT</dd><dd class="why">What that stop would cost from here, at mark 1,687.</dd></div>
 <div><dt>Last 20 candles</dt><dd class="val">5 min</dd><dd class="why">Closed five-minute candles, your stop as a bright dashed line (an arrow when it is too far to draw), your entry as a dim one when it fits.</dd></div>
 </dl>`
 
+/** A lens line for the card, its " · " segments as on the lens. */
+const segs = (...parts: string[]) => parts.join(' · ')
+
 /** The close-half card from the live run, line by line. */
 const CARD = `<dl class="card" aria-label="The close-half card, line by line">
-<div><dt>-&gt; Binance spot TESTNET · cap 10,000 USDT</dt><dd>Where the order goes, and your size cap. A main Binance host is refused by name.</dd></div>
-<div><dt>Close 0.0198 ETH long on TESTNET?</dt><dd>The question, with the size in coins.</dd></div>
-<div><dt>Market sell · reduce-only · ~33.40 USDT</dt><dd>What happens, in plain words, and about how much.</dd></div>
-<div><dt>0.0198 ETH left · stop 1,640 covers it</dt><dd>What is left, and the stop that still protects it.</dd></div>
+<div><dt>${segs('-&gt; Binance spot TESTNET', 'cap 10,000 USDT')}</dt><dd>Where the order goes, and your size cap. A main Binance host is refused by name.</dd></div>
+<div><dt>${segs('Close 0.0198 ETH long on TESTNET?')}</dt><dd>The question, with the size in coins.</dd></div>
+<div><dt>${segs('Market sell', 'reduce-only', '~33.40 USDT')}</dt><dd>What happens, in plain words, and about how much.</dd></div>
+<div><dt>${segs('0.0198 ETH left', 'stop 1,640 covers it')}</dt><dd>What is left, and the stop that still protects it.</dd></div>
 <div><dt><span class="yes">&gt; Yes</span>&#8195;No</dt><dd>A tap answers. Your voice never does, and a tap in the first 0.7 seconds does not count.</dd></div>
-<div><dt>Swipe: choose · Tap: confirm · 19 s</dt><dd>The card counts down 20 seconds; after that nothing is sent.</dd></div>
+<div><dt>${segs('Swipe: choose', 'Tap: confirm', '19 s')}</dt><dd>The card counts down 20 seconds; after that nothing is sent.</dd></div>
 </dl>`
 
 const RULES: ReadonlyArray<readonly [string, string]> = [
@@ -68,7 +70,8 @@ const RULES: ReadonlyArray<readonly [string, string]> = [
   ['A session, not a pager', `Even Hub apps run in the foreground only: ${APP_NAME} watches your position while it is open on the glasses, and cannot warn you when it is closed.`],
 ]
 
-const HOME_QUESTIONS = ['Can a voice command send an order by itself?', `${APP_NAME} did not warn me while it was closed.`, 'The lens says "entry unknown".', 'How do I remove my key and my data?']
+// The rules section already answers "can my voice send an order" and "a session, not a pager".
+const HOME_QUESTIONS = ['My key stopped working, or my testnet coins are back to the start.', 'The lens says "entry unknown".', 'How do I remove my key and my data?']
 
 export function homeHtml(options: HomeOptions = {}): string {
   const readme = httpsLink(options.readmeUrl)
@@ -94,7 +97,6 @@ export function homeHtml(options: HomeOptions = {}): string {
 <p class="hero-note">Private beta · in the Even app: Me &gt; Beta tester</p>
 </div>
 ${HERO_LENS}
-<p class="hero-body">${APP_NAME} shows one position large on the lens: the P&amp;L since the session started, how far your stop is and what it would cost if it fired now, beside the last 20 five-minute candles. You say "close half" or "stop at 1,640", a card says where the order goes and what will happen, and one tap on Yes sends it: voice never confirms, only a tap. A partial close keeps your stop on what is left.</p>
 </div>
 </section>
 
@@ -102,15 +104,15 @@ ${HERO_LENS}
 <div class="wrap">
 <div class="section-head">
 <h2 id="lens-title">One position, read at a glance</h2>
-<p>The session page from the live run, before a close half. Every value on it, row by row.</p>
+<p>${APP_NAME} shows one position large on the lens: the P&amp;L since the session started, how far your stop is and what it would cost if it fired now, beside the last 20 five-minute candles. You say "close half" or "stop at 1,640", a card says where the order goes and what will happen, and one tap on Yes sends it: voice never confirms, only a tap. A partial close keeps your stop on what is left.</p>
 </div>
 <div class="split">
-<figure class="shot"><div class="shot-screen">${lens('session', 'The session page: ETH LONG 0.0396 spot TESTNET, +0.04 USDT this session, entry 1,725 and −1.53 against it, the stop meter at 2.8 %, stop 1,640 at −1.85 USDT if hit, mark 1,687, the candles with the stop as a dashed line, and Tap: speak, Hold: menu')}</div><figcaption>Tap to speak; tap, then hold for the menu.</figcaption></figure>
+<figure class="shot sticky"><div class="shot-screen native">${lens('session', 'The session page: ETH LONG 0.0396 spot TESTNET, +0.04 USDT this session, entry 1,725 and −1.53 against it, the stop meter at 2.8 %, stop 1,640 at −1.85 USDT if hit, mark 1,687, the candles with the stop as a dashed line, and Tap: speak, Hold: menu')}</div><figcaption>The session page from the live run, before a close half, read row by row. Tap to speak; tap, then hold for the menu.</figcaption></figure>
 ${READOUT}
 </div>
 <div class="pair">
-<figure class="shot"><div class="shot-screen">${lens('alert', 'The alert: STOP 4.9% AWAY in a frame, +0.65 USDT this session, the stop meter, stop 1,640 at −3.32 USDT if hit, and Tap: close half')}</div><figcaption><strong>When the stop comes close.</strong> Within your alert threshold the lens becomes one number in a frame, and one tap prepares close half. For this capture the threshold was raised to 6&nbsp;% (the stop sat 4.9&nbsp;% away); the default is 2&nbsp;%.</figcaption></figure>
-<figure class="shot"><div class="shot-screen">${lens('quiet', 'The quiet page: one small P&L value in the top right corner, the rest of the lens dark')}</div><figcaption><strong>When nothing happens.</strong> After 15 seconds without input one small corner value stays: the P&amp;L this session or the distance to your stop, as you choose on the phone page.</figcaption></figure>
+<figure class="shot"><figcaption><strong>When the stop comes close.</strong> Within your alert threshold the lens becomes one number in a frame, and one tap prepares close half. For this capture the threshold was raised to 6&nbsp;% (the stop sat 4.9&nbsp;% away); the default is 2&nbsp;%.</figcaption><div class="shot-screen">${lens('alert', 'The alert: STOP 4.9% AWAY in a frame, +0.65 USDT this session, the stop meter, stop 1,640 at −3.32 USDT if hit, and Tap: close half')}</div></figure>
+<figure class="shot"><figcaption><strong>When nothing happens.</strong> After 15 seconds without input one small corner value stays: the P&amp;L this session or the distance to your stop, as you choose on the phone page.</figcaption><div class="shot-screen">${lens('quiet', 'The quiet page: one small P&L value in the top right corner, the rest of the lens dark')}</div></figure>
 </div>
 </div>
 </section>
@@ -119,22 +121,20 @@ ${READOUT}
 <div class="wrap">
 <div class="section-head">
 <h2 id="moment-title">Say it, read the card, tap Yes</h2>
-<p>Tap and say “close half”, “close all”, “close 25 percent”, “stop at 1660” or “take profit at 1850”. The server transcribes it and a rule parser reads it; anything unclear is asked again. The menu has Close half and Close all without voice. This close half came from the menu, on the deployed server.</p>
+<p>Tap and say “close half”, “close all”, “close 25 percent”, “stop at 1660” or “take profit at 1850”. The server transcribes it and a rule parser reads it; anything unclear is asked again. The menu has Close half and Close all without voice. The close half below came from the menu, on the deployed server.</p>
 </div>
-<div class="trio">
-<figure class="shot"><div class="shot-screen">${lens('menu', 'The menu: Speak a command, Close half (selected), Close all, Next position, Quiet: PnL or stop')}</div><figcaption>The menu, with Close half selected.</figcaption></figure>
-<figure class="shot"><div class="shot-screen">${lens('confirm-close-half', 'The close-half card: to Binance spot TESTNET with a cap of 10,000 USDT, close 0.0198 ETH long on TESTNET, market sell, reduce-only, about 33.40 USDT, 0.0198 ETH left and the stop at 1,640 covers it, Yes or No, 19 seconds left')}</div><figcaption>The card says where the order goes and what will happen.</figcaption></figure>
-<figure class="shot"><div class="shot-screen">${lens('filled', "Filled, with Binance's order id and the status FILLED: sold 0.0198 ETH at 1,687, about 33.41 USDT, Binance spot TESTNET, stop 1,640 kept on 0.0198 ETH")}</div><figcaption>Filled, with the order id and status from Binance's answer.</figcaption></figure>
+<div class="card-split">
+<figure class="shot"><div class="shot-screen native">${lens('confirm-close-half', 'The close-half card: to Binance spot TESTNET with a cap of 10,000 USDT, close 0.0198 ETH long on TESTNET, market sell, reduce-only, about 33.40 USDT, 0.0198 ETH left and the stop at 1,640 covers it, Yes or No, 19 seconds left')}</div><figcaption>The card at the lens's own size, and what each of its lines is for.</figcaption></figure>
+${CARD}
 </div>
-<div class="split flip">
+<div class="pair">
+<figure class="shot"><figcaption class="numbered"><span class="no">1</span><span>The menu (tap, then hold): Close half, without voice.</span></figcaption><div class="shot-screen">${lens('menu', 'The menu: Speak a command, Close half (selected), Close all, Next position, Quiet: PnL or stop')}</div></figure>
+<figure class="shot"><figcaption class="numbered"><span class="no">2</span><span>After Yes: Filled, with Binance's order id and status.</span></figcaption><div class="shot-screen">${lens('filled', "Filled, with Binance's order id and the status FILLED: sold 0.0198 ETH at 1,687, about 33.41 USDT, Binance spot TESTNET, stop 1,640 kept on 0.0198 ETH")}</div></figure>
+</div>
 <div class="keeps">
 <h3>Your stop survives a partial close</h3>
 <p>On spot a stop holds the coins it would sell, so a naive close half cancels it and leaves the rest unprotected. ${APP_NAME} lifts the stop, sells, and sets it again on exactly what is left; if the sale fails, the stop goes back first. Here: 0.0198 ETH sold at 1,687.42, and the next order set the stop at 1,640 again on the 0.0198 left.</p>
 <p>The title of the Filled page carries the order id and status from Binance's answer, so a write from the lens can be checked on the exchange without trusting ${APP_NAME}.</p>
-</div>
-<div>
-${CARD}
-</div>
 </div>
 </div>
 </section>
@@ -192,7 +192,7 @@ ${videoSlot}
 <li><strong>Add your own testnet key, or the access code.</strong> Open testnet.binance.vision and choose Log In with GitHub, then Generate HMAC_SHA256 Key, and copy the API Key and the Secret Key (the secret is shown once). On the phone page, under <em>Your Binance testnet key</em>, paste both and tap <em>Save my key</em>. ${APP_NAME} checks the key with one signed read on the testnet before it keeps it, stores it encrypted for your device only, and from then on shows only its last four characters: the page says it trades your own testnet account with the key ending in abcd. The key never goes back to the phone page or the glasses. <em>Remove my key</em> or <em>Forget my data</em> deletes it. Were you given an access code instead? Type it under <em>Access code</em> and tap <em>Unlock</em>; ${APP_NAME} then uses the server's shared demo account.</li>
 <li><strong>Say your first command.</strong> On the lens, tap (a temple or the R1 ring) and say "stop at" a price a little under the one shown, for example "stop at 1,640" when ETH is at 1,700. Read the card, then tap Yes. Next, try "close half".</li>
 </ol>
-<figure class="phone-shot"><img src="/phone/key.webp" width="390" height="780" alt="${APP_NAME}'s phone page as a new device sees it: ${APP_NAME}, TESTNET, then Your Binance testnet key with the three steps to get one, the API Key and Secret Key fields, Save my key, and how the key is kept"><figcaption>The phone page as a new device sees it, at steps 3 and 4. It never shows a saved key, only its last four characters.</figcaption></figure>
+<figure class="phone-shot"><figcaption>The phone page, new device (steps 3 and 4). A saved key shows only its last four characters.</figcaption><img src="/phone/key.webp" width="390" height="780" alt="${APP_NAME}'s phone page as a new device sees it: ${APP_NAME}, TESTNET, then Your Binance testnet key with the three steps to get one, the API Key and Secret Key fields, Save my key, and how the key is kept"></figure>
 </div>
 </div>
 </section>

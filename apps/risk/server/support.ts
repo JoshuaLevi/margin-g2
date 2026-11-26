@@ -54,7 +54,8 @@ export const FAQ: ReadonlyArray<readonly [string, string]> = [
 export function supportHtml(options: { readonly supportUrl?: string | null } = {}): string {
   const link = httpsLink(options.supportUrl)
   const contact = link
-    ? `<p><a href="${escape(link)}">Open a support request</a> on ${APP_NAME}'s public issue tracker. Say what the lens showed and what you did just before. Never post a key, a secret or an access code.</p>`
+    ? `<p>Ask on ${APP_NAME}'s public issue tracker. Say what the lens showed and what you did just before. Never post a key, a secret or an access code.</p>
+<p class="contact-action"><a class="btn btn-primary" href="${escape(link)}">Open a support request</a></p>`
     : `<p>The support link follows at launch. Until then, the answers below cover what comes up most.</p>`
   const faq = FAQ.map(([q, a]) => `<dt>${escape(q)}</dt><dd>${escape(a)}</dd>`).join('\n')
   const main = `<div class="wrap doc"><div class="doc-col">

@@ -53,7 +53,7 @@ export function privacyHtml(options: { readonly hyperliquid?: boolean } = {}): s
   const STORED_ROWS = hl ? [...STORED, HYPERLIQUID.stored] : STORED
   const NOT_STORED_ROWS = hl ? [...NOT_STORED, HYPERLIQUID.notStored] : NOT_STORED
   const PROVIDER_ROWS = hl ? [PROVIDERS[0]!, HYPERLIQUID.provider, ...PROVIDERS.slice(1)] : PROVIDERS
-  const rows = STORED_ROWS.map(([what, why, how]) => `<tr><td>${escape(what)}</td><td>${escape(why)}</td><td>${escape(how)}</td></tr>`).join('')
+  const rows = STORED_ROWS.map(([what, why, how]) => `<tr><td>${escape(what)}</td><td data-label="Why">${escape(why)}</td><td data-label="How long">${escape(how)}</td></tr>`).join('')
   const list = (items: readonly string[]) => `<ul>${items.map((i) => `<li>${escape(i)}</li>`).join('')}</ul>`
   const pairs = (items: ReadonlyArray<readonly [string, string]>) => `<dl>${items.map(([k, v]) => `<dt>${escape(k)}</dt><dd>${escape(v)}</dd>`).join('')}</dl>`
   const main = `<div class="wrap doc"><div class="doc-col">

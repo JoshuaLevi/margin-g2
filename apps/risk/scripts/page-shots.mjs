@@ -1,24 +1,22 @@
-// npm run shot:pages: the public pages (/, /support, /privacy) at a true 390 px phone width, in
-// headless Chrome over the DevTools protocol (Emulation.setDeviceMetricsOverride: a plain
-// --window-size keeps the layout at least 500 px wide). Writes demo/verify/page-*.png and fails
-// when a page scrolls sideways (document width over 390 px).
+// npm run shot:pages: the public pages (/, /support, /privacy) at a 390 px phone width and a
+// 1440 px desktop width, full length, in headless Chrome (scripts/shot-lib.mjs). Writes
+// demo/verify/page-<name>-<width>.png and fails when a page scrolls sideways or has no h1.
 // PAGES_BASE=https://... checks a deployed server; by default a local server on SERVER_PORT
 // (default 8893) with no .env values: these pages show nothing from the environment except links.
-import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+// SHOT_WIDTHS=390 shoots one width.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { portInUse, setProjectRoot, sleep, startCommand, stopAll, waitFor } from '@headsup/core/scripts/lib/procs.mjs'
+import { portInUse, setProjectRoot, startCommand, stopAll, waitFor } from '@headsup/core/scripts/lib/procs.mjs'
+import { fullPage, load, openChrome, widthOf } from './shot-lib.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 setProjectRoot(ROOT)
 const SERVER = Number(process.env.SERVER_PORT ?? 8893)
 const DEBUG = Number(process.env.CHROME_DEBUG_PORT ?? 9433)
-const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const BASE = process.env.PAGES_BASE?.trim().replace(/\/$/, '') || null
 const OUT = resolve(ROOT, 'demo/verify')
-const WIDTH = 390
+const WIDTHS = (process.env.SHOT_WIDTHS ?? '390,1440').split(',').map(Number).filter((w) => w >= 320)
 const PAGES = [['/', 'page-home'], ['/support', 'page-support'], ['/privacy', 'page-privacy']]
 
 async function main() {
@@ -32,52 +30,25 @@ async function main() {
     await waitFor('server', async () => (await fetch(`http://127.0.0.1:${SERVER}/api/health`)).ok, 30_000, server)
     base = `http://127.0.0.1:${SERVER}`
   }
-  const profile = mkdtempSync(join(tmpdir(), 'margin-chrome-'))
-  const chrome = spawn(CHROME, ['--headless=new', `--user-data-dir=${profile}`, `--remote-debugging-port=${DEBUG}`, '--no-first-run', '--disable-gpu', 'about:blank'], { stdio: 'ignore' })
+  const chrome = await openChrome(DEBUG)
   let failed = 0
   try {
-    let target = null
-    for (let i = 0; i < 60 && !target; i += 1) {
-      await sleep(250)
-      target = await fetch(`http://127.0.0.1:${DEBUG}/json/list`).then((r) => r.json()).then((list) => list.find((t) => t.type === 'page')).catch(() => null)
+    for (const width of WIDTHS) {
+      for (const [path, name] of PAGES) {
+        await load(chrome.send, `${base}${path}`, width, width < 600 ? 844 : 900)
+        const m = await widthOf(chrome.send)
+        const file = `${name}-${width}.png`
+        writeFileSync(resolve(OUT, file), await fullPage(chrome.send, width))
+        const ok = m.inner === width && m.scroll <= width && m.h1
+        if (!ok) failed += 1
+        console.log(`${ok ? 'ok  ' : 'FAIL'} ${path} at ${width}: viewport ${m.inner} px, document ${m.scroll} px wide, h1 "${m.h1}" -> demo/verify/${file}`)
+      }
     }
-    if (!target) throw new Error('headless Chrome did not open a page')
-    const ws = new WebSocket(target.webSocketDebuggerUrl)
-    await new Promise((done, fail) => ((ws.onopen = done), (ws.onerror = fail)))
-    let id = 0
-    const pending = new Map()
-    ws.onmessage = (m) => {
-      const msg = JSON.parse(String(m.data))
-      if (msg.id && pending.has(msg.id)) pending.get(msg.id)(msg)
-    }
-    const send = (method, params = {}) =>
-      new Promise((done, fail) => {
-        id += 1
-        pending.set(id, (msg) => (msg.error ? fail(new Error(`${method}: ${msg.error.message}`)) : done(msg.result)))
-        ws.send(JSON.stringify({ id, method, params }))
-      })
-    await send('Page.enable')
-    await send('Runtime.enable')
-    await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: 844, deviceScaleFactor: 2, mobile: true })
-    for (const [path, name] of PAGES) {
-      await send('Page.navigate', { url: `${base}${path}` })
-      await sleep(1500)
-      const { result } = await send('Runtime.evaluate', { expression: 'JSON.stringify({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth, h1: document.querySelector("h1")?.textContent ?? null })', returnByValue: true })
-      const m = JSON.parse(result.value)
-      const metrics = await send('Page.getLayoutMetrics')
-      const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: WIDTH, height: Math.ceil(metrics.cssContentSize.height), scale: 1 } })
-      writeFileSync(resolve(OUT, `${name}.png`), Buffer.from(data, 'base64'))
-      const ok = m.inner === WIDTH && m.scroll <= WIDTH && m.h1
-      if (!ok) failed += 1
-      console.log(`${ok ? 'ok  ' : 'FAIL'} ${path}: viewport ${m.inner} px, document ${m.scroll} px wide, h1 "${m.h1}" -> demo/verify/${name}.png`)
-    }
-    ws.close()
   } finally {
-    chrome.kill('SIGKILL')
-    rmSync(profile, { recursive: true, force: true })
+    await chrome.close()
   }
-  if (failed > 0) throw new Error(`${failed} page(s) scroll sideways at ${WIDTH} px`)
-  console.log(`shot:pages passed: no horizontal scroll at ${WIDTH} px`)
+  if (failed > 0) throw new Error(`${failed} page(s) scroll sideways or have no h1`)
+  console.log(`shot:pages passed: no horizontal scroll at ${WIDTHS.join(' and ')} px`)
 }
 
 main()

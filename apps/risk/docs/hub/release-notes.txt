@@ -1,0 +1,1 @@
+Margin puts one Binance spot testnet position on your glasses: its P&L this session, how far your stop is and what it would cost if hit. Say "close half" or "stop at 1,640": a card says what will happen and where the order goes, and only a tap on Yes sends it. Testnet only: virtual money, never real money.

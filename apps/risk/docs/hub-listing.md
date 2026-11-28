@@ -11,14 +11,14 @@ Everything the Hub portal asks for, ready to paste or upload. `npm run check:lis
 
 Even's reviewer needs no code: Margin takes their own Binance spot testnet key (testnet.binance.vision, GitHub login), and Try DEMO first on the phone page shows the whole session on made-up data.
 
-In the portal, in the order it asks (the store listing as seen on 22 Nov):
+In the portal, in the order it asks (the store listing as the portal showed it):
 
 | # | Portal field | Value or file |
 | --- | --- | --- |
 | 1 | Name, tagline, icon (set when the app was made: check them) | `app.json` `name` and `tagline`; `docs/hub/icon.png`. While the app is unpublished, `npx evenhub update` sets them from the terminal |
 | 2 | Cover and screenshots | the seven files in `docs/hub/shots/`, selected in name order; `01-session.png` becomes the cover |
 | 3 | Environment | City (second choice Office) |
-| 4 | Category | Finance if the list has it; it had none on 22 Nov, so Productivity |
+| 4 | Category | Finance if the list has it; it had none, so Productivity |
 | 5 | Description | `docs/hub/description.txt`, pasted as it is |
 | 6 | Tags | trading, binance, testnet, voice, risk |
 | 7 | Privacy and terms: contact | Developer name Forgewise; contact email, telephone and address are the publisher's own (the email is shown on the app page) |
@@ -45,7 +45,7 @@ In the portal, in the order it asks (the store listing as seen on 22 Nov):
 
 | Field | Choice | Why |
 | --- | --- | --- |
-| Category | Finance; the portal's list (seen on 22 Nov) had none, so Productivity | A trading session. That list: AI, Lifestyle, Productivity, Health, Entertainment, Education, Music, Travel, Utilities. |
+| Category | Finance; the portal's list had none, so Productivity | A trading session. That list: AI, Lifestyle, Productivity, Health, Entertainment, Education, Music, Travel, Utilities. |
 | Tags | trading, binance, testnet, voice, risk | What it is, where it trades, how you use it (the portal takes up to 5) |
 | Environment | City; second choice Office | The Hub lays the lens shots over its own stock photo. Margin's moment is away from the desk, with the stop in view. |
 

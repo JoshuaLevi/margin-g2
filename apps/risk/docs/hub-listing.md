@@ -4,9 +4,9 @@ Everything the Hub portal asks for, ready to paste or upload. `npm run check:lis
 
 ## Submit checklist
 
-**Status: ready.** Every field below has its final value or file. Two things happen outside the portal first:
+**Status: ready.** Every field below has its final value or file. Outside the portal:
 
-1. **Support link.** Set `MARGIN_SUPPORT_URL` (the public issue tracker, once the repo is public) on production and redeploy. Until then `npm run check:listing` fails on the support page, which still says the link follows at launch.
+1. **Support link.** `MARGIN_SUPPORT_URL` on production points `/support` at the public issue tracker.
 2. **The build.** The 0.1.2 build is current while nothing under `apps/risk` changed after the commit that set it. Otherwise raise `version` in `app.json` (a version uploads once), pack as for the betas (`VITE_API_URL=https://headsup-margin.vercel.app npm run pack`, localhost left out of the packed whitelist) and run `npx evenhub upload margin.ehpk -m "$(cat docs/hub/release-notes.txt)"`.
 
 Even's reviewer needs no code: Margin takes their own Binance spot testnet key (testnet.binance.vision, GitHub login), and Try DEMO first on the phone page shows the whole session on made-up data.
@@ -74,7 +74,7 @@ Frame 7 was taken with the wearer's alert threshold set to 6 % on the phone page
 ## Links
 
 - Privacy: https://headsup-margin.vercel.app/privacy
-- Support: https://headsup-margin.vercel.app/support (links the public issue tracker from `MARGIN_SUPPORT_URL`; until that is set it says the link follows at launch)
+- Support: https://headsup-margin.vercel.app/support (links the public issue tracker from `MARGIN_SUPPORT_URL`)
 - Store page, once public: https://hub.evenrealities.com/landing?package_id=ai.forgewise.margin
 
 ## Permissions (from app.json)

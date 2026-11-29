@@ -30,7 +30,7 @@ describe('home page', () => {
     expect(html).not.toMatch(/hyperliquid/i)
     expect(html).not.toMatch(/20\d\d/)
     // The hero action names the beta honestly; the safety section says testnet, keys and no advice.
-    for (const words of ['On Even Hub (beta)</a>', 'href="https://hub.evenrealities.com/landing?package_id=ai.forgewise.margin"', 'Not financial advice', 'You hold your key', 'Testnet in the demo', 'has not yet been tested on G2 hardware']) expect(html, words).toContain(words)
+    for (const words of ['On Even Hub (beta)</a>', 'href="https://hub.evenrealities.com/landing?package_id=ai.forgewise.margin"', 'Not financial advice', 'You hold your key', 'Testnet in the demo', 'the next step is a pass on G2 hardware']) expect(html, words).toContain(words)
     // The measured numbers are the README's: each latency row's p50, p95 and n, and the refusal count.
     const readme = readFileSync(resolve(APP, 'README.md'), 'utf8')
     const latency = [...readme.matchAll(/^\| (Voice to card|Yes to FILLED|Yes to a stop set)[^|]*\| ([\d.]+ s) \| ([\d.]+ s) \| (\d+) \|$/gm)]
@@ -57,14 +57,14 @@ describe('home page', () => {
     }
   })
 
-  it('keeps a slot for the setup video, filled only by an https MARGIN_SETUP_VIDEO_URL', async () => {
-    expect(await (await appWith().request('/')).text()).toContain('A short video of these five steps follows at launch.')
+  it('links the film only from an https MARGIN_SETUP_VIDEO_URL', async () => {
+    expect(await (await appWith().request('/')).text()).not.toContain('follows at launch')
     const video = 'https://videos.example.org/margin-setup'
     const html = await (await appWith({ MARGIN_SETUP_VIDEO_URL: video }).request('/')).text()
-    expect(html).toContain(`<a href="${video}">Watch the setup</a>`)
+    expect(html).toContain(`<a href="${video}">Watch the film</a>`)
     expect(html).not.toContain('follows at launch')
     const bad = await (await appWith({ MARGIN_SETUP_VIDEO_URL: 'javascript:alert(1)' }).request('/')).text()
-    expect(bad).toContain('follows at launch')
+    expect(bad).not.toContain('Watch the film')
     expect(bad).not.toContain('javascript:')
   })
 

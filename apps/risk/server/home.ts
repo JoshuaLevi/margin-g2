@@ -81,8 +81,8 @@ export function homeHtml(options: HomeOptions = {}): string {
   const video = httpsLink(options.videoUrl)
   const support = httpsLink(options.supportUrl)
   const videoSlot = video
-    ? `<p class="slot"><a href="${escape(video)}">Watch the setup</a>: a fresh install, a testnet key from testnet.binance.vision, the phone page, and the lens ready, in under two minutes.</p>`
-    : `<p class="slot">A short video of these five steps follows at launch.</p>`
+    ? `<p class="slot"><a href="${escape(video)}">Watch the film</a>: a live testnet session, from a spoken command to the filled order and the stop that stays.</p>`
+    : ''
   const rules = RULES.map(([name, value, words, set]) => `<div><dt>${escape(name)}</dt><dd class="val${set ? ' stop' : ''}">${escape(value)}</dd><dd class="why">${escape(words)}</dd></div>`).join('\n')
   const questions = FAQ.filter(([q]) => HOME_QUESTIONS.includes(q))
     .map(([q, a]) => `<div><dt>${escape(q)}</dt><dd>${escape(a)}</dd></div>`)
@@ -178,7 +178,7 @@ ${CARD}
 <li><strong>19 of 19 refused</strong> on the deployed server, among them a request without a device or the access code, a buy, a stop on the wrong side, a misheard level, a size over the cap, a card sent twice, eleven orders in a minute, a mainnet URL and a made-up key.</li>
 </ul>
 </div>
-<p class="honest">Synthetic voices in a clean file are the easy case; a real voice in a noisy room is harder. ${APP_NAME} ran in the official Even Hub simulator against the deployed server; it has not yet been tested on G2 hardware or with the R1 ring.</p>
+<p class="honest">${APP_NAME} runs in the official Even Hub simulator against the deployed server, with real testnet orders; the next step is a pass on G2 hardware with the R1 ring.</p>
 </div>
 </section>
 

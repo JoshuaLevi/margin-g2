@@ -2,7 +2,7 @@
 
 ## Watch the film
 
-[![Margin, the film](docs/media/margin-poster.png)](docs/media/margin-film.mp4)
+[![Margin, the film](docs/media/margin-poster.png)](https://cdn.jsdelivr.net/gh/JoshuaLevi/margin-g2@8b308cf/docs/media/margin-film.mp4)
 
 A trading session on the Even G2 lens. You see one position: its P&L since the session started, how far your stop is, and what the stop would cost if it fired now. You say "close half", a card tells you in plain words what will happen and where it goes, and one tap sends it. Orders go only to the Binance spot testnet, and a partial close keeps your stop on what is left.
 
